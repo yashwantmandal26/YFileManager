@@ -2,9 +2,13 @@ package com.ymanager.app.ui.browse
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -30,6 +35,7 @@ import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.ViewList
@@ -49,7 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,6 +92,7 @@ fun BrowseScreen(
     onOpenWebShare: () -> Unit = {},
     onCreateFolder: (String) -> Unit,
     onShareItems: (Set<FileItem>) -> Unit,
+    initialSearchActive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalGlassPalette.current
@@ -95,9 +104,16 @@ fun BrowseScreen(
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var showBatchRenameDialog by remember { mutableStateOf(false) }
     var itemToRename by remember { mutableStateOf<FileItem?>(null) }
+    var isSearchActive by remember { mutableStateOf(initialSearchActive) }
+    var searchQuery by remember { mutableStateOf("") }
 
     val sortedFiles = remember(files, sortOption) {
         sortOption.sort(files)
+    }
+
+    val displayedFiles = remember(sortedFiles, searchQuery) {
+        if (searchQuery.isBlank()) sortedFiles
+        else sortedFiles.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -120,6 +136,18 @@ fun BrowseScreen(
                     )
                 }
 
+                // Instant Search Toggle
+                IconButton(onClick = {
+                    isSearchActive = !isSearchActive
+                    if (!isSearchActive) searchQuery = ""
+                }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search",
+                        tint = if (isSearchActive) palette.accentGlow else Color.White
+                    )
+                }
+
                 // Wi-Fi Web Share Quick Action
                 IconButton(onClick = onOpenWebShare) {
                     Icon(
@@ -134,7 +162,7 @@ fun BrowseScreen(
                     Icon(
                         imageVector = if (isGridView) Icons.Rounded.ViewList else Icons.Rounded.GridView,
                         contentDescription = "Toggle View",
-                        tint = palette.textPrimary
+                        tint = Color.White
                     )
                 }
 
@@ -144,7 +172,7 @@ fun BrowseScreen(
                         Icon(
                             imageVector = Icons.Rounded.Sort,
                             contentDescription = "Sort",
-                            tint = palette.textPrimary
+                            tint = Color.White
                         )
                     }
 
@@ -184,9 +212,66 @@ fun BrowseScreen(
                 }
             }
 
+            // Animated Expandable 3D Search Bar
+            AnimatedVisibility(
+                visible = isSearchActive,
+                enter = expandVertically(animationSpec = spring(dampingRatio = 0.82f)) + fadeIn(),
+                exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.82f)) + fadeOut()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(GlassTokens.SolidSurfaceElevated)
+                        .border(1.dp, Color(0xFF2E3D56), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = palette.accentGlow,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.weight(1f),
+                        textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                        singleLine = true,
+                        cursorBrush = SolidColor(palette.accentGlow),
+                        decorationBox = { innerTextField ->
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    "Filter by file or folder name...",
+                                    color = GlassTokens.TextTertiary,
+                                    fontSize = 14.sp
+                                )
+                            }
+                            innerTextField()
+                        }
+                    )
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear",
+                                tint = GlassTokens.TextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // File Listing
             FileListContent(
-                items = sortedFiles,
+                items = displayedFiles,
                 isGridView = isGridView,
                 selectedItems = selectedItems,
                 onItemClick = { item ->

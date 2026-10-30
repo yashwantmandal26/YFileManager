@@ -60,6 +60,9 @@ class YManagerViewModel(application: Application) : AndroidViewModel(application
     private val _sortOption = MutableStateFlow(SortOption())
     val sortOption: StateFlow<SortOption> = _sortOption.asStateFlow()
 
+    private val _showHiddenFiles = MutableStateFlow(false)
+    val showHiddenFiles: StateFlow<Boolean> = _showHiddenFiles.asStateFlow()
+
     val currentOperation: StateFlow<OperationState?> = operationQueue.currentOperation
     val undoEvents: SharedFlow<UndoAction> = operationQueue.undoEvents
 
@@ -140,12 +143,21 @@ class YManagerViewModel(application: Application) : AndroidViewModel(application
 
     fun loadCurrentFolder() {
         viewModelScope.launch {
-            localProvider.listFiles(_currentPath.value).onSuccess {
-                _files.value = it
+            localProvider.listFiles(_currentPath.value).onSuccess { list ->
+                _files.value = if (_showHiddenFiles.value) {
+                    list
+                } else {
+                    list.filter { !it.name.startsWith(".") }
+                }
             }.onFailure {
                 _files.value = emptyList()
             }
         }
+    }
+
+    fun toggleShowHiddenFiles() {
+        _showHiddenFiles.value = !_showHiddenFiles.value
+        loadCurrentFolder()
     }
 
     fun loadCategory(category: FileCategory) {

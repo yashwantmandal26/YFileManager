@@ -12,6 +12,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -43,6 +52,7 @@ import com.ymanager.app.ui.network.WebShareDialog
 import com.ymanager.app.ui.onboarding.PermissionOnboardingScreen
 import com.ymanager.app.ui.operations.OperationProgressBanner
 import com.ymanager.app.ui.operations.UndoSnackbar
+import com.ymanager.app.ui.settings.SettingsScreen
 import com.ymanager.app.ui.trash.TrashScreen
 import kotlinx.coroutines.launch
 import java.io.File
@@ -112,9 +122,12 @@ class MainActivity : ComponentActivity() {
 
                     val cleanScanResult by viewModel.cleanScanResult.collectAsState()
                     val isScanningClean by viewModel.isScanningClean.collectAsState()
+                    val showHiddenFiles by viewModel.showHiddenFiles.collectAsState()
 
                     val isWebShareRunning by viewModel.isWebShareRunning.collectAsState()
                     val webShareUrl by viewModel.webShareUrl.collectAsState()
+
+                    var browseInitialSearch by remember { mutableStateOf(false) }
 
                     // Back button handling
                     BackHandler(enabled = currentTab != DockTab.HOME) {
@@ -168,102 +181,126 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     ) {
-                        when (currentTab) {
-                            DockTab.HOME -> {
-                                HomeScreen(
-                                    storageInfo = storageInfo,
-                                    recentFiles = recentFiles,
-                                    onCategoryClick = { category ->
-                                        viewModel.loadCategory(category)
-                                        currentTab = DockTab.BROWSE
-                                    },
-                                    onFileClick = { file ->
-                                        openFile(file)
-                                    },
-                                    onSearchClick = {
-                                        currentTab = DockTab.BROWSE
-                                    },
-                                    onCleanClick = {
-                                        currentTab = DockTab.CLEAN
-                                        viewModel.runCleanScan()
-                                    }
+                        AnimatedContent(
+                            targetState = currentTab,
+                            transitionSpec = {
+                                val isForward = targetState.ordinal > initialState.ordinal
+                                (slideInHorizontally(
+                                    animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                                    initialOffsetX = { fullWidth -> if (isForward) fullWidth / 4 else -fullWidth / 4 }
+                                ) + fadeIn(animationSpec = tween(220))).togetherWith(
+                                    slideOutHorizontally(
+                                        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                                        targetOffsetX = { fullWidth -> if (isForward) -fullWidth / 4 else fullWidth / 4 }
+                                    ) + fadeOut(animationSpec = tween(180))
                                 )
-                            }
-                            DockTab.BROWSE -> {
-                                BrowseScreen(
-                                    currentPath = currentPath,
-                                    rootPath = viewModel.rootPath,
-                                    files = files,
-                                    isGridView = isGridView,
-                                    onToggleGridView = { viewModel.toggleGridView() },
-                                    sortOption = sortOption,
-                                    onSortChange = { viewModel.setSortOption(it) },
-                                    onNavigateToPath = { viewModel.navigateToFolder(it) },
-                                    onFileClick = { file ->
-                                        if (file.isDirectory) {
-                                            viewModel.navigateToFolder(file.path)
-                                        } else if (file.extension == "zip") {
-                                            viewModel.extractZipArchive(File(file.path))
-                                        } else {
+                            },
+                            label = "TabAnimatedContent"
+                        ) { tab ->
+                            when (tab) {
+                                DockTab.HOME -> {
+                                    HomeScreen(
+                                        storageInfo = storageInfo,
+                                        recentFiles = recentFiles,
+                                        onCategoryClick = { category ->
+                                            viewModel.loadCategory(category)
+                                            browseInitialSearch = false
+                                            currentTab = DockTab.BROWSE
+                                        },
+                                        onFileClick = { file ->
                                             openFile(file)
+                                        },
+                                        onSearchClick = {
+                                            browseInitialSearch = true
+                                            currentTab = DockTab.BROWSE
+                                        },
+                                        onCleanClick = {
+                                            currentTab = DockTab.CLEAN
+                                            viewModel.runCleanScan()
                                         }
-                                    },
-                                    onDeleteSelected = { items ->
-                                        viewModel.deleteItems(items)
-                                    },
-                                    onCopySelected = { items ->
-                                        viewModel.copyItems(items, File(currentPath))
-                                    },
-                                    onMoveSelected = { items ->
-                                        viewModel.moveItems(items, File(currentPath))
-                                    },
-                                    onRenameItem = { item, newName ->
-                                        viewModel.renameItem(item, newName)
-                                    },
-                                    onBatchRename = { mappings ->
-                                        viewModel.applyBatchRename(mappings)
-                                    },
-                                    onCompressSelected = { items ->
-                                        viewModel.createZipArchive(items, "archive_${System.currentTimeMillis()}.zip")
-                                    },
-                                    onOpenWebShare = {
-                                        showWebShareDialog = true
-                                    },
-                                    onCreateFolder = { name ->
-                                        viewModel.createFolder(name)
-                                    },
-                                    onShareItems = { items ->
-                                        shareFiles(items)
-                                    }
-                                )
-                            }
-                            DockTab.CLEAN -> {
-                                CleanScreen(
-                                    scanResult = cleanScanResult,
-                                    isScanning = isScanningClean,
-                                    onRefreshScan = { viewModel.runCleanScan() },
-                                    onCleanFiles = { filesToClean ->
-                                        viewModel.deleteItems(filesToClean.toSet())
-                                    }
-                                )
-                            }
-                            DockTab.TRASH -> {
-                                TrashScreen(
-                                    trashItems = trashItems,
-                                    onRestoreItem = { viewModel.restoreTrash(it) },
-                                    onDeletePermanently = { viewModel.deleteTrashPermanently(it) },
-                                    onEmptyTrash = { viewModel.emptyTrash() }
-                                )
-                            }
-                            DockTab.SETTINGS -> {
-                                HomeScreen(
-                                    storageInfo = storageInfo,
-                                    recentFiles = emptyList(),
-                                    onCategoryClick = {},
-                                    onFileClick = {},
-                                    onSearchClick = {},
-                                    onCleanClick = {}
-                                )
+                                    )
+                                }
+                                DockTab.BROWSE -> {
+                                    BrowseScreen(
+                                        currentPath = currentPath,
+                                        rootPath = viewModel.rootPath,
+                                        files = files,
+                                        isGridView = isGridView,
+                                        onToggleGridView = { viewModel.toggleGridView() },
+                                        sortOption = sortOption,
+                                        onSortChange = { viewModel.setSortOption(it) },
+                                        onNavigateToPath = { viewModel.navigateToFolder(it) },
+                                        onFileClick = { file ->
+                                            if (file.isDirectory) {
+                                                viewModel.navigateToFolder(file.path)
+                                            } else if (file.extension == "zip") {
+                                                viewModel.extractZipArchive(File(file.path))
+                                            } else {
+                                                openFile(file)
+                                            }
+                                        },
+                                        onDeleteSelected = { items ->
+                                            viewModel.deleteItems(items)
+                                        },
+                                        onCopySelected = { items ->
+                                            viewModel.copyItems(items, File(currentPath))
+                                        },
+                                        onMoveSelected = { items ->
+                                            viewModel.moveItems(items, File(currentPath))
+                                        },
+                                        onRenameItem = { item, newName ->
+                                            viewModel.renameItem(item, newName)
+                                        },
+                                        onBatchRename = { mappings ->
+                                            viewModel.applyBatchRename(mappings)
+                                        },
+                                        onCompressSelected = { items ->
+                                            viewModel.createZipArchive(items, "archive_${System.currentTimeMillis()}.zip")
+                                        },
+                                        onOpenWebShare = {
+                                            showWebShareDialog = true
+                                        },
+                                        onCreateFolder = { name ->
+                                            viewModel.createFolder(name)
+                                        },
+                                        onShareItems = { items ->
+                                            shareFiles(items)
+                                        },
+                                        initialSearchActive = browseInitialSearch
+                                    )
+                                }
+                                DockTab.CLEAN -> {
+                                    CleanScreen(
+                                        scanResult = cleanScanResult,
+                                        isScanning = isScanningClean,
+                                        onRefreshScan = { viewModel.runCleanScan() },
+                                        onCleanFiles = { filesToClean ->
+                                            viewModel.deleteItems(filesToClean.toSet())
+                                        }
+                                    )
+                                }
+                                DockTab.TRASH -> {
+                                    TrashScreen(
+                                        trashItems = trashItems,
+                                        onRestoreItem = { viewModel.restoreTrash(it) },
+                                        onDeletePermanently = { viewModel.deleteTrashPermanently(it) },
+                                        onEmptyTrash = { viewModel.emptyTrash() }
+                                    )
+                                }
+                                DockTab.SETTINGS -> {
+                                    SettingsScreen(
+                                        storageInfo = storageInfo,
+                                        showHiddenFiles = showHiddenFiles,
+                                        onToggleShowHiddenFiles = { viewModel.toggleShowHiddenFiles() },
+                                        isGridView = isGridView,
+                                        onToggleGridView = { viewModel.toggleGridView() },
+                                        onOpenWebShare = { showWebShareDialog = true },
+                                        onOpenCleaner = {
+                                            currentTab = DockTab.CLEAN
+                                            viewModel.runCleanScan()
+                                        }
+                                    )
+                                }
                             }
                         }
 

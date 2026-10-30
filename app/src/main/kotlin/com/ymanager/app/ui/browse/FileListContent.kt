@@ -1,5 +1,8 @@
 package com.ymanager.app.ui.browse
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,6 +99,12 @@ fun FileListContent(
                 val isSelected = selectedItems.contains(item)
                 val cardShape = RoundedCornerShape(16.dp)
 
+                val cardBg by animateColorAsState(
+                    targetValue = if (isSelected) Color(0xFF26334F) else GlassTokens.SolidSurface,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                    label = "GridCardBg"
+                )
+
                 Box(
                     modifier = Modifier
                         .clip(cardShape)
@@ -106,7 +116,9 @@ fun FileListContent(
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = cardShape,
-                        customSurfaceColor = if (isSelected) Color(0xFF2E3B5B) else GlassTokens.SolidSurface
+                        customSurfaceColor = cardBg,
+                        customBorderBrush = if (isSelected) GlassTokens.BevelBorderFocused else null,
+                        borderWidth = if (isSelected) 1.5.dp else 1.dp
                     ) {
                         Column(
                             modifier = Modifier
@@ -188,6 +200,12 @@ fun FileListContent(
                 val isSelected = selectedItems.contains(item)
                 val cardShape = RoundedCornerShape(14.dp)
 
+                val cardBg by animateColorAsState(
+                    targetValue = if (isSelected) Color(0xFF26334F) else GlassTokens.SolidSurface,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                    label = "ListCardBg"
+                )
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -200,7 +218,9 @@ fun FileListContent(
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = cardShape,
-                        customSurfaceColor = if (isSelected) Color(0xFF2E3B5B) else GlassTokens.SolidSurface
+                        customSurfaceColor = cardBg,
+                        customBorderBrush = if (isSelected) GlassTokens.BevelBorderFocused else null,
+                        borderWidth = if (isSelected) 1.5.dp else 1.dp
                     ) {
                         Row(
                             modifier = Modifier

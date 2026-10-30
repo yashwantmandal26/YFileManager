@@ -1,8 +1,14 @@
 package com.ymanager.app.core.designsystem
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,8 +50,8 @@ enum class DockTab(val title: String, val icon: ImageVector) {
 }
 
 /**
- * Modern 3D Solid Floating Dock.
- * 100% Solid, crisp tactile pill with physical 3D elevation.
+ * Modern 3D Solid Floating Dock with fluid spring animations.
+ * 100% Solid, crisp tactile pill with physical 3D elevation and smooth state morphing.
  */
 @Composable
 fun GlassDock(
@@ -74,10 +81,23 @@ fun GlassDock(
         ) {
             DockTab.values().forEach { tab ->
                 val isSelected = tab == currentTab
+
                 val tint by animateColorAsState(
                     targetValue = if (isSelected) Color.White else palette.textSecondary,
                     animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
                     label = "DockIconTint"
+                )
+
+                val bgColor by animateColorAsState(
+                    targetValue = if (isSelected) palette.accentGlow else Color.Transparent,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                    label = "DockBgColor"
+                )
+
+                val iconScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1.08f else 1.0f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                    label = "DockIconScale"
                 )
 
                 val interactionSource = remember { MutableInteractionSource() }
@@ -85,9 +105,7 @@ fun GlassDock(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            if (isSelected) palette.accentGlow else Color.Transparent
-                        )
+                        .background(bgColor)
                         .clickable(
                             interactionSource = interactionSource,
                             indication = ripple(color = Color.White.copy(alpha = 0.2f)),
@@ -103,14 +121,23 @@ fun GlassDock(
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = tab.title,
-                            tint = tint
+                            tint = tint,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
                         )
-                        if (isSelected) {
+                        AnimatedVisibility(
+                            visible = isSelected,
+                            enter = expandHorizontally(animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f)) + fadeIn(),
+                            exit = shrinkHorizontally(animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f)) + fadeOut()
+                        ) {
                             Text(
                                 text = tab.title,
                                 color = Color.White,
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
                         }
                     }
