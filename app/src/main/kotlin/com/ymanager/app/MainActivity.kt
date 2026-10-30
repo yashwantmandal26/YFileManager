@@ -1,0 +1,287 @@
+package com.ymanager.app
+
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import com.ymanager.app.core.designsystem.DockTab
+import com.ymanager.app.core.designsystem.GlassDock
+import com.ymanager.app.core.designsystem.GlassScaffold
+import com.ymanager.app.core.designsystem.GlassThemeMode
+import com.ymanager.app.core.designsystem.YManagerTheme
+import com.ymanager.app.core.model.FileItem
+import com.ymanager.app.data.provider.UndoAction
+import com.ymanager.app.ui.YManagerViewModel
+import com.ymanager.app.ui.browse.BrowseScreen
+import com.ymanager.app.ui.home.HomeScreen
+import com.ymanager.app.ui.onboarding.PermissionOnboardingScreen
+import com.ymanager.app.ui.operations.OperationProgressBanner
+import com.ymanager.app.ui.operations.UndoSnackbar
+import com.ymanager.app.ui.trash.TrashScreen
+import kotlinx.coroutines.launch
+import java.io.File
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: YManagerViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        setContent {
+            var themeMode by remember { mutableStateOf(GlassThemeMode.DARK_GLASS) }
+            var reduceTransparency by remember { mutableStateOf(false) }
+
+            YManagerTheme(
+                themeMode = themeMode,
+                reduceTransparency = reduceTransparency
+            ) {
+                var hasStoragePermission by remember { mutableStateOf(checkStoragePermission()) }
+                var currentTab by remember { mutableStateOf(DockTab.HOME) }
+                val coroutineScope = rememberCoroutineScope()
+
+                var activeUndoAction by remember { mutableStateOf<UndoAction?>(null) }
+
+                LaunchedEffect(Unit) {
+                    viewModel.undoEvents.collect { undo ->
+                        activeUndoAction = undo
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    viewModel.toastMessage.collect { msg ->
+                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                if (!hasStoragePermission) {
+                    PermissionOnboardingScreen(
+                        onPermissionsGranted = {
+                            hasStoragePermission = checkStoragePermission()
+                            if (hasStoragePermission) {
+                                viewModel.refreshAll()
+                            }
+                        }
+                    )
+                } else {
+                    val currentOperation by viewModel.currentOperation.collectAsState()
+                    val storageInfo by viewModel.storageInfo.collectAsState()
+                    val recentFiles by viewModel.recentFiles.collectAsState()
+                    val currentPath by viewModel.currentPath.collectAsState()
+                    val files by viewModel.files.collectAsState()
+                    val trashItems by viewModel.trashItems.collectAsState()
+                    val isGridView by viewModel.isGridView.collectAsState()
+                    val sortOption by viewModel.sortOption.collectAsState()
+
+                    // Back button handling
+                    BackHandler(enabled = currentTab == DockTab.BROWSE) {
+                        val handled = viewModel.navigateUp()
+                        if (!handled) {
+                            currentTab = DockTab.HOME
+                        }
+                    }
+
+                    GlassScaffold(
+                        topBar = {
+                            OperationProgressBanner(
+                                state = currentOperation,
+                                onCancel = { viewModel.cancelActiveOperation() }
+                            )
+                        },
+                        bottomBar = {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                                UndoSnackbar(
+                                    message = activeUndoAction?.message,
+                                    onUndo = {
+                                        val action = activeUndoAction
+                                        activeUndoAction = null
+                                        action?.let {
+                                            coroutineScope.launch {
+                                                it.action()
+                                                viewModel.refreshAll()
+                                            }
+                                        }
+                                    },
+                                    onDismiss = { activeUndoAction = null },
+                                    modifier = Modifier.padding(bottom = 84.dp)
+                                )
+
+                                GlassDock(
+                                    currentTab = currentTab,
+                                    onTabSelected = { tab ->
+                                        currentTab = tab
+                                        if (tab == DockTab.BROWSE) {
+                                            viewModel.loadCurrentFolder()
+                                        } else if (tab == DockTab.TRASH) {
+                                            viewModel.loadTrash()
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    ) {
+                        when (currentTab) {
+                            DockTab.HOME -> {
+                                HomeScreen(
+                                    storageInfo = storageInfo,
+                                    recentFiles = recentFiles,
+                                    onCategoryClick = { category ->
+                                        viewModel.loadCategory(category)
+                                        currentTab = DockTab.BROWSE
+                                    },
+                                    onFileClick = { file ->
+                                        openFile(file)
+                                    },
+                                    onSearchClick = {
+                                        currentTab = DockTab.BROWSE
+                                    },
+                                    onCleanClick = {
+                                        currentTab = DockTab.TRASH
+                                    }
+                                )
+                            }
+                            DockTab.BROWSE -> {
+                                BrowseScreen(
+                                    currentPath = currentPath,
+                                    rootPath = viewModel.rootPath,
+                                    files = files,
+                                    isGridView = isGridView,
+                                    onToggleGridView = { viewModel.toggleGridView() },
+                                    sortOption = sortOption,
+                                    onSortChange = { viewModel.setSortOption(it) },
+                                    onNavigateToPath = { viewModel.navigateToFolder(it) },
+                                    onFileClick = { file ->
+                                        if (file.isDirectory) {
+                                            viewModel.navigateToFolder(file.path)
+                                        } else {
+                                            openFile(file)
+                                        }
+                                    },
+                                    onDeleteSelected = { items ->
+                                        viewModel.deleteItems(items)
+                                    },
+                                    onCopySelected = { items ->
+                                        viewModel.copyItems(items, File(currentPath))
+                                    },
+                                    onMoveSelected = { items ->
+                                        viewModel.moveItems(items, File(currentPath))
+                                    },
+                                    onRenameItem = { item, newName ->
+                                        viewModel.renameItem(item, newName)
+                                    },
+                                    onCreateFolder = { name ->
+                                        viewModel.createFolder(name)
+                                    },
+                                    onShareItems = { items ->
+                                        shareFiles(items)
+                                    }
+                                )
+                            }
+                            DockTab.TRASH, DockTab.CLEAN -> {
+                                TrashScreen(
+                                    trashItems = trashItems,
+                                    onRestoreItem = { viewModel.restoreTrash(it) },
+                                    onDeletePermanently = { viewModel.deleteTrashPermanently(it) },
+                                    onEmptyTrash = { viewModel.emptyTrash() }
+                                )
+                            }
+                            DockTab.SETTINGS -> {
+                                // Settings & Themes
+                                HomeScreen(
+                                    storageInfo = storageInfo,
+                                    recentFiles = emptyList(),
+                                    onCategoryClick = {},
+                                    onFileClick = {},
+                                    onSearchClick = {},
+                                    onCleanClick = {}
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (checkStoragePermission()) {
+            viewModel.refreshAll()
+        }
+    }
+
+    private fun checkStoragePermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.READ_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun openFile(fileItem: FileItem) {
+        try {
+            val file = File(fileItem.path)
+            val uri = FileProvider.getUriForFile(
+                this,
+                "${applicationContext.packageName}.fileprovider",
+                file
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, fileItem.mimeType ?: "*/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Open with"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "No app available to open this file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareFiles(items: Set<FileItem>) {
+        try {
+            val uris = ArrayList<Uri>()
+            items.forEach {
+                val uri = FileProvider.getUriForFile(
+                    this,
+                    "${applicationContext.packageName}.fileprovider",
+                    File(it.path)
+                )
+                uris.add(uri)
+            }
+            val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "*/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Share files"))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Failed to share files", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
