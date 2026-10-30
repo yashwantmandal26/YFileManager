@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +54,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        // Global crash safeguard: log errors instead of silent failure
+        Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
+            throwable.printStackTrace()
+        }
+
         hasStoragePermissionState.value = checkStoragePermission()
 
         setContent {
@@ -85,8 +93,9 @@ class MainActivity : ComponentActivity() {
                 if (!hasStoragePermission) {
                     PermissionOnboardingScreen(
                         onPermissionsGranted = {
-                            hasStoragePermissionState.value = checkStoragePermission()
-                            if (hasStoragePermissionState.value) {
+                            val granted = checkStoragePermission()
+                            hasStoragePermissionState.value = granted
+                            if (granted) {
                                 viewModel.refreshAll()
                             }
                         }
@@ -194,7 +203,6 @@ class MainActivity : ComponentActivity() {
                                         if (file.isDirectory) {
                                             viewModel.navigateToFolder(file.path)
                                         } else if (file.extension == "zip") {
-                                            // Extract Zip option
                                             viewModel.extractZipArchive(File(file.path))
                                         } else {
                                             openFile(file)
@@ -284,13 +292,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun checkStoragePermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            ContextCompat.checkSelfPermission(
-                this,
-                android.Manifest.permission.READ_EXTERNAL_STORAGE
-            ) == PackageManager.PERMISSION_GRANTED
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Environment.isExternalStorageManager()
+            } else {
+                ContextCompat.checkSelfPermission(
+                    this,
+                    android.Manifest.permission.READ_EXTERNAL_STORAGE
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 
