@@ -60,13 +60,13 @@ fun WebShareDialog(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(if (isRunning) Color(0xFF22C55E).copy(alpha = 0.2f) else palette.surfaceElevated),
+                        .background(if (isRunning) Color(0xFF064E3B) else Color(0xFF1E2838)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Wifi,
                         contentDescription = null,
-                        tint = if (isRunning) Color(0xFF22C55E) else palette.textSecondary,
+                        tint = if (isRunning) Color(0xFF34D399) else palette.textSecondary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -144,7 +144,7 @@ fun WebShareDialog(
                 ) {
                     Text(
                         text = if (isRunning) "Stop Server" else "Start Wi-Fi Server",
-                        color = if (isRunning) Color.White else palette.backgroundBase,
+                        color = Color.White,
                         fontWeight = FontWeight.Bold
                     )
                 }

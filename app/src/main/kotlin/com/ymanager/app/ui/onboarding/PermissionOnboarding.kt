@@ -57,7 +57,7 @@ fun PermissionOnboardingScreen(
     val pages = listOf(
         Triple(
             "Welcome to YManager",
-            "The ultimate 3D Liquid Glass file manager. Fluid 120 FPS animations, dual-pane productivity, and zero ads.",
+            "The ultimate Modern 3D Solid file manager. Physical depth, dual-pane productivity, and zero ads.",
             Icons.Rounded.Speed
         ),
         Triple(
@@ -81,8 +81,8 @@ fun PermissionOnboardingScreen(
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(GlassTokens.RadiusSheet),
-            enableLiveBlur = true,
-            blurRadius = GlassTokens.BlurSheet
+            customSurfaceColor = GlassTokens.SolidSurfaceElevated,
+            elevation = GlassTokens.ElevationDock
         ) {
             Column(
                 modifier = Modifier
@@ -97,13 +97,13 @@ fun PermissionOnboardingScreen(
                     modifier = Modifier
                         .size(72.dp)
                         .clip(CircleShape)
-                        .background(palette.accentGlow.copy(alpha = 0.2f)),
+                        .background(Color(0xFF312E81)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = palette.accentGlow,
+                        tint = Color(0xFF818CF8),
                         modifier = Modifier.size(36.dp)
                     )
                 }
@@ -112,7 +112,7 @@ fun PermissionOnboardingScreen(
 
                 Text(
                     text = title,
-                    color = palette.textPrimary,
+                    color = Color.White,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
@@ -122,7 +122,7 @@ fun PermissionOnboardingScreen(
 
                 Text(
                     text = description,
-                    color = palette.textSecondary,
+                    color = GlassTokens.TextSecondary,
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center,
                     lineHeight = 20.sp
@@ -141,7 +141,7 @@ fun PermissionOnboardingScreen(
                                 .size(if (index == currentPage) 10.dp else 6.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (index == currentPage) palette.accentGlow else Color.White.copy(alpha = 0.2f)
+                                    if (index == currentPage) palette.accentGlow else Color(0xFF334155)
                                 )
                         )
                     }
@@ -177,7 +177,7 @@ fun PermissionOnboardingScreen(
                 ) {
                     Text(
                         text = if (currentPage < pages.size - 1) "Continue" else "Grant Access",
-                        color = palette.backgroundBase,
+                        color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )

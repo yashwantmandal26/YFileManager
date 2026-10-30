@@ -127,7 +127,9 @@ fun TrashScreen(
 
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        customSurfaceColor = GlassTokens.SolidSurface,
+                        elevation = GlassTokens.ElevationCard
                     ) {
                         Row(
                             modifier = Modifier
@@ -139,31 +141,31 @@ fun TrashScreen(
                             Box(
                                 modifier = Modifier
                                     .size(42.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFFEF4444).copy(alpha = 0.16f)),
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF3B1219)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = if (item.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Delete,
                                     contentDescription = null,
-                                    tint = Color(0xFFEF4444),
-                                    modifier = Modifier.size(24.dp)
+                                    tint = Color(0xFFF87171),
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = item.name,
-                                    color = palette.textPrimary,
+                                    color = Color.White,
                                     fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "${StorageInfo.formatBytes(item.size)} • Deleted $dateStr",
-                                    color = palette.textSecondary,
-                                    fontSize = 11.sp
+                                    color = GlassTokens.TextSecondary,
+                                    fontSize = 12.sp
                                 )
                             }
 

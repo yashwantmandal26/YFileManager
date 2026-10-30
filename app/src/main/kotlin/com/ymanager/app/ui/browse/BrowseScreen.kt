@@ -222,10 +222,9 @@ fun BrowseScreen(
         ) {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                enableLiveBlur = true,
-                blurRadius = 24.dp,
-                customSurfaceColor = palette.surfaceElevated
+                shape = RoundedCornerShape(20.dp),
+                customSurfaceColor = GlassTokens.SolidSurfaceElevated,
+                elevation = GlassTokens.ElevationDock
             ) {
                 Row(
                     modifier = Modifier
@@ -239,11 +238,11 @@ fun BrowseScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         IconButton(onClick = { selectedItems = emptySet() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = palette.textPrimary)
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = Color.White)
                         }
                         Text(
                             text = "${selectedItems.size} selected",
-                            color = palette.textPrimary,
+                            color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
@@ -251,14 +250,14 @@ fun BrowseScreen(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         IconButton(onClick = { onCopySelected(selectedItems) }) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = palette.textPrimary)
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color.White)
                         }
                         IconButton(onClick = { onMoveSelected(selectedItems) }) {
-                            Icon(Icons.Rounded.DriveFileMove, contentDescription = "Move", tint = palette.textPrimary)
+                            Icon(Icons.Rounded.DriveFileMove, contentDescription = "Move", tint = Color.White)
                         }
                         if (selectedItems.size == 1) {
                             IconButton(onClick = { itemToRename = selectedItems.first() }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Rename", tint = palette.textPrimary)
+                                Icon(Icons.Rounded.Edit, contentDescription = "Rename", tint = Color.White)
                             }
                         } else {
                             IconButton(onClick = { showBatchRenameDialog = true }) {
@@ -269,10 +268,10 @@ fun BrowseScreen(
                             onCompressSelected(selectedItems.toList())
                             selectedItems = emptySet()
                         }) {
-                            Icon(Icons.Rounded.FolderZip, contentDescription = "Compress", tint = palette.textPrimary)
+                            Icon(Icons.Rounded.FolderZip, contentDescription = "Compress", tint = Color.White)
                         }
                         IconButton(onClick = { onShareItems(selectedItems) }) {
-                            Icon(Icons.Rounded.Share, contentDescription = "Share", tint = palette.textPrimary)
+                            Icon(Icons.Rounded.Share, contentDescription = "Share", tint = Color.White)
                         }
                         IconButton(onClick = {
                             onDeleteSelected(selectedItems)
@@ -294,7 +293,7 @@ fun BrowseScreen(
             containerColor = palette.accentGlow,
             shape = CircleShape
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "New Folder", tint = palette.backgroundBase)
+            Icon(Icons.Rounded.Add, contentDescription = "New Folder", tint = Color.White)
         }
 
         // Dialogs

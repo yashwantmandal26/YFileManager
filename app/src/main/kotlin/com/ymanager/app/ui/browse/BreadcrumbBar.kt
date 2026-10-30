@@ -1,6 +1,7 @@
 package com.ymanager.app.ui.browse
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,28 +79,33 @@ fun BreadcrumbBar(
                 modifier = Modifier
                     .clip(RoundedCornerShape(GlassTokens.RadiusChip))
                     .background(
-                        if (isLast) palette.accentGlow.copy(alpha = 0.2f) else palette.surfaceGlass
+                        if (isLast) GlassTokens.SolidSurfaceElevated else GlassTokens.SolidSurface
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (isLast) palette.accentGlow else Color(0xFF263345),
+                        shape = RoundedCornerShape(GlassTokens.RadiusChip)
                     )
                     .clickable { onNavigateToPath(crumb.path) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (index == 0) {
                         Icon(
                             imageVector = Icons.Rounded.Home,
                             contentDescription = null,
                             tint = if (isLast) palette.accentGlow else palette.textSecondary,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                     Text(
                         text = crumb.name,
-                        color = if (isLast) palette.textPrimary else palette.textSecondary,
-                        fontSize = 12.sp,
+                        color = if (isLast) Color.White else palette.textSecondary,
+                        fontSize = 13.sp,
                         fontWeight = if (isLast) FontWeight.Bold else FontWeight.Medium
                     )
                 }

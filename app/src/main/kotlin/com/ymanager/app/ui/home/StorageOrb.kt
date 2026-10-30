@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -45,39 +47,38 @@ fun StorageOrb(
     LaunchedEffect(storageInfo.usedPercentage) {
         animatedProgress.animateTo(
             targetValue = storageInfo.usedPercentage,
-            animationSpec = tween(durationMillis = 1400, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing)
         )
     }
 
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        enableLiveBlur = true,
-        enableTilt = true,
-        shape = RoundedCornerShape(GlassTokens.RadiusCard)
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(GlassTokens.RadiusCard),
+        enableTilt = false
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .padding(22.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Liquid Progress Ring
+            // Solid 3D Circular Progress Indicator
             Box(
-                modifier = Modifier.size(110.dp),
+                modifier = Modifier.size(108.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.size(110.dp)) {
+                Canvas(modifier = Modifier.size(108.dp)) {
                     val strokeWidth = 12.dp.toPx()
                     val diameter = size.minDimension - strokeWidth
                     val topLeft = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
                     val arcSize = Size(diameter, diameter)
 
-                    // Track Background Ring
+                    // Solid Track
                     drawArc(
-                        color = Color.White.copy(alpha = 0.1f),
+                        color = Color(0xFF1E2838),
                         startAngle = -90f,
                         sweepAngle = 360f,
                         useCenter = false,
@@ -86,14 +87,14 @@ fun StorageOrb(
                         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                     )
 
-                    // Gradient Progress Arc with Glowing Liquid Fill
+                    // Solid 3D Gradient Progress Arc
                     drawArc(
                         brush = Brush.sweepGradient(
                             listOf(
-                                palette.accentGlow,
+                                Color(0xFF6366F1),
                                 Color(0xFF06B6D4),
                                 Color(0xFF8B5CF6),
-                                palette.accentGlow
+                                Color(0xFF6366F1)
                             )
                         ),
                         startAngle = -90f,
@@ -108,15 +109,16 @@ fun StorageOrb(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "${(animatedProgress.value * 100).toInt()}%",
-                        color = palette.textPrimary,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold
+                        color = GlassTokens.TextPrimary,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "USED",
-                        color = palette.textSecondary,
+                        color = GlassTokens.TextSecondary,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
                     )
                 }
             }
@@ -125,27 +127,39 @@ fun StorageOrb(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 24.dp)
+                    .padding(start = 22.dp)
             ) {
                 Text(
                     text = "Internal Storage",
-                    color = palette.textPrimary,
+                    color = GlassTokens.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "${storageInfo.formattedUsed} used of ${storageInfo.formattedTotal}",
-                    color = palette.textSecondary,
-                    fontSize = 14.sp
-                )
+
                 Spacer(modifier = Modifier.height(4.dp))
+
                 Text(
-                    text = "${storageInfo.formattedFree} free available",
-                    color = palette.accentGlow,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
+                    text = "${storageInfo.formattedUsed} of ${storageInfo.formattedTotal}",
+                    color = GlassTokens.TextSecondary,
+                    fontSize = 13.sp
                 )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Solid Free Space Badge
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF064E3B))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "${storageInfo.formattedFree} free",
+                        color = Color(0xFF34D399),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }

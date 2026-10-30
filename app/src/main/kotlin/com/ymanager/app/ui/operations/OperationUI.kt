@@ -65,8 +65,8 @@ fun OperationProgressBanner(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 shape = RoundedCornerShape(16.dp),
-                enableLiveBlur = true,
-                blurRadius = 16.dp
+                customSurfaceColor = GlassTokens.SolidSurfaceElevated,
+                elevation = GlassTokens.ElevationElevated
             ) {
                 Column(
                     modifier = Modifier
@@ -80,7 +80,7 @@ fun OperationProgressBanner(
                     ) {
                         Text(
                             text = it.title,
-                            color = palette.textPrimary,
+                            color = Color.White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -88,7 +88,7 @@ fun OperationProgressBanner(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Cancel",
-                                tint = palette.textSecondary,
+                                tint = GlassTokens.TextSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -96,7 +96,7 @@ fun OperationProgressBanner(
 
                     Text(
                         text = it.currentFileName,
-                        color = palette.textSecondary,
+                        color = GlassTokens.TextSecondary,
                         fontSize = 12.sp,
                         maxLines = 1
                     )
@@ -110,7 +110,7 @@ fun OperationProgressBanner(
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp)),
                         color = palette.accentGlow,
-                        trackColor = Color.White.copy(alpha = 0.1f)
+                        trackColor = Color(0xFF1E2838)
                     )
                 }
             }
@@ -143,8 +143,8 @@ fun UndoSnackbar(
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
-                    enableLiveBlur = true,
-                    blurRadius = 20.dp
+                    customSurfaceColor = GlassTokens.SolidSurfaceElevated,
+                    elevation = GlassTokens.ElevationDock
                 ) {
                     Row(
                         modifier = Modifier
@@ -155,7 +155,7 @@ fun UndoSnackbar(
                     ) {
                         Text(
                             text = it,
-                            color = palette.textPrimary,
+                            color = Color.White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -165,7 +165,7 @@ fun UndoSnackbar(
                                 text = "UNDO",
                                 color = palette.accentGlow,
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable { onUndo() }

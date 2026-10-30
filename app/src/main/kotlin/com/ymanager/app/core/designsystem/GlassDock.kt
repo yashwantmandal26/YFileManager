@@ -19,9 +19,9 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.ripple
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -43,8 +43,8 @@ enum class DockTab(val title: String, val icon: ImageVector) {
 }
 
 /**
- * Signature Floating Glass Pill Dock that floats gracefully over scrolling content.
- * Has native RenderEffect backdrop blur on API 31+.
+ * Modern 3D Solid Floating Dock.
+ * 100% Solid, crisp tactile pill with physical 3D elevation.
  */
 @Composable
 fun GlassDock(
@@ -57,20 +57,15 @@ fun GlassDock(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
             modifier = Modifier
                 .glassSurface(
                     shape = RoundedCornerShape(GlassTokens.RadiusDock),
-                    enableLiveBlur = true,
-                    blurRadius = GlassTokens.BlurDock,
-                    customSurfaceColor = if (palette.reduceTransparency) {
-                        palette.surfaceGlass
-                    } else {
-                        palette.surfaceElevated
-                    }
+                    customSurfaceColor = GlassTokens.SolidSurfaceElevated,
+                    elevation = GlassTokens.ElevationDock
                 )
                 .height(64.dp)
                 .padding(horizontal = 8.dp),
@@ -80,7 +75,7 @@ fun GlassDock(
             DockTab.values().forEach { tab ->
                 val isSelected = tab == currentTab
                 val tint by animateColorAsState(
-                    targetValue = if (isSelected) palette.accentGlow else palette.textSecondary,
+                    targetValue = if (isSelected) Color.White else palette.textSecondary,
                     animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
                     label = "DockIconTint"
                 )
@@ -90,17 +85,13 @@ fun GlassDock(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            if (isSelected) palette.accentGlow else Color.Transparent
+                        )
                         .clickable(
                             interactionSource = interactionSource,
-                            indication = ripple(color = palette.accentGlow.copy(alpha = 0.2f)),
+                            indication = ripple(color = Color.White.copy(alpha = 0.2f)),
                             onClick = { onTabSelected(tab) }
-                        )
-                        .background(
-                            if (isSelected && !palette.reduceTransparency) {
-                                palette.accentGlow.copy(alpha = 0.16f)
-                            } else {
-                                Color.Transparent
-                            }
                         )
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
@@ -117,9 +108,9 @@ fun GlassDock(
                         if (isSelected) {
                             Text(
                                 text = tab.title,
-                                color = palette.textPrimary,
+                                color = Color.White,
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }

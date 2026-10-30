@@ -25,6 +25,7 @@ fun GlassCard(
     customSurfaceColor: Color? = null,
     customBorderBrush: Brush? = null,
     borderWidth: Dp = GlassTokens.BorderWidth,
+    elevation: Dp = GlassTokens.ElevationCard,
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -37,7 +38,8 @@ fun GlassCard(
             blurRadius = blurRadius,
             customSurfaceColor = customSurfaceColor,
             customBorderBrush = customBorderBrush,
-            borderWidth = borderWidth
+            borderWidth = borderWidth,
+            elevation = elevation
         )
 
     if (onClick != null) {

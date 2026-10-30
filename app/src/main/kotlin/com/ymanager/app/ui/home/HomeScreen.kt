@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,22 +60,23 @@ fun HomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
+                    .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column {
                     Text(
                         text = "YManager",
-                        color = palette.textPrimary,
+                        color = GlassTokens.TextPrimary,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp
                     )
                     Text(
-                        text = "AuraGlass File Engine",
-                        color = palette.textSecondary,
-                        fontSize = 13.sp
+                        text = "Modern 3D Storage Engine",
+                        color = GlassTokens.TextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
 
@@ -83,18 +85,18 @@ fun HomeScreen(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(palette.surfaceElevated)
+                        .background(GlassTokens.SolidSurfaceElevated)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = "Search",
-                        tint = palette.textPrimary
+                        tint = GlassTokens.TextPrimary
                     )
                 }
             }
         }
 
-        // Storage Orb
+        // 3D Solid Storage Dashboard
         item {
             StorageOrb(storageInfo = storageInfo)
         }
@@ -104,7 +106,7 @@ fun HomeScreen(
             GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(GlassTokens.RadiusCard),
                 enableTilt = true,
                 onClick = onCleanClick
@@ -122,66 +124,74 @@ fun HomeScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(palette.accentGlow.copy(alpha = 0.2f)),
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF312E81)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
-                                tint = palette.accentGlow
+                                tint = Color(0xFFA5B4FC),
+                                modifier = Modifier.size(24.dp)
                             )
                         }
 
                         Column {
                             Text(
                                 text = "Smart Storage Clean",
-                                color = palette.textPrimary,
+                                color = GlassTokens.TextPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Review WhatsApp & cached junk files",
-                                color = palette.textSecondary,
+                                text = "Clean WhatsApp junk & duplicate files",
+                                color = GlassTokens.TextSecondary,
                                 fontSize = 12.sp
                             )
                         }
                     }
 
-                    Text(
-                        text = "Analyze",
-                        color = palette.accentGlow,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF4338CA))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "Clean",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
 
-        // Category Grid
+        // Categories Header & 3D Solid Grid
         item {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "Categories",
-                    color = palette.textPrimary,
+                    color = GlassTokens.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
                 )
                 CategoryGrid(onCategoryClick = onCategoryClick)
             }
         }
 
-        // Recent Files Header
+        // Recent Files Section
         if (recentFiles.isNotEmpty()) {
             item {
                 Text(
                     text = "Recent Files",
-                    color = palette.textPrimary,
+                    color = GlassTokens.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
                 )
             }
 
@@ -189,8 +199,8 @@ fun HomeScreen(
                 GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    shape = RoundedCornerShape(16.dp),
+                        .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     onClick = { onFileClick(file) }
                 ) {
                     Row(
@@ -202,9 +212,9 @@ fun HomeScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(file.category.accentColor.copy(alpha = 0.2f)),
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(GlassTokens.SolidSurfaceElevated),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -217,16 +227,16 @@ fun HomeScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = file.name,
-                                color = palette.textPrimary,
+                                color = GlassTokens.TextPrimary,
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "${file.formattedSize} • ${file.formattedDate}",
-                                color = palette.textSecondary,
-                                fontSize = 11.sp
+                                color = GlassTokens.TextSecondary,
+                                fontSize = 12.sp
                             )
                         }
                     }

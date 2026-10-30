@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var themeMode by remember { mutableStateOf(GlassThemeMode.DARK_GLASS) }
-            var reduceTransparency by remember { mutableStateOf(false) }
+            var reduceTransparency by remember { mutableStateOf(true) }
 
             YManagerTheme(
                 themeMode = themeMode,

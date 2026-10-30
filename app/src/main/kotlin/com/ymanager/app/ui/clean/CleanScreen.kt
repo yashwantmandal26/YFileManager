@@ -140,8 +140,8 @@ fun CleanScreen(
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(GlassTokens.RadiusCard),
-                    enableLiveBlur = true,
-                    enableTilt = true
+                    customSurfaceColor = GlassTokens.SolidSurfaceElevated,
+                    elevation = GlassTokens.ElevationElevated
                 ) {
                     Column(
                         modifier = Modifier
@@ -156,21 +156,21 @@ fun CleanScreen(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(palette.accentGlow.copy(alpha = 0.2f)),
+                                    .background(Color(0xFF312E81)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.AutoAwesome,
                                     contentDescription = null,
-                                    tint = palette.accentGlow,
+                                    tint = Color(0xFF818CF8),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                             Text(
                                 text = "Cleanable Space",
-                                color = palette.textSecondary,
+                                color = GlassTokens.TextSecondary,
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
 
@@ -178,14 +178,14 @@ fun CleanScreen(
 
                         Text(
                             text = if (isScanning) "Analyzing..." else StorageInfo.formatBytes(totalCleanable),
-                            color = palette.textPrimary,
+                            color = GlassTokens.TextPrimary,
                             fontSize = 32.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
 
                         Text(
                             text = "Safe-to-clean junk, duplicates and sent media",
-                            color = palette.textSecondary,
+                            color = GlassTokens.TextSecondary,
                             fontSize = 12.sp
                         )
                     }
@@ -411,7 +411,8 @@ private fun CleanerActionCard(
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(GlassTokens.RadiusCard),
-        enableTilt = true,
+        customSurfaceColor = GlassTokens.SolidSurface,
+        elevation = GlassTokens.ElevationCard,
         onClick = onClick
     ) {
         Row(
@@ -428,9 +429,9 @@ private fun CleanerActionCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accentColor.copy(alpha = 0.18f)),
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(GlassTokens.SolidSurfaceElevated),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -444,14 +445,14 @@ private fun CleanerActionCard(
                 Column {
                     Text(
                         text = title,
-                        color = palette.textPrimary,
+                        color = Color.White,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = subtitle,
-                        color = palette.textSecondary,
+                        color = GlassTokens.TextSecondary,
                         fontSize = 12.sp
                     )
                 }
@@ -465,12 +466,12 @@ private fun CleanerActionCard(
                     text = sizeText,
                     color = accentColor,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.ExtraBold
                 )
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = null,
-                    tint = palette.textTertiary,
+                    tint = GlassTokens.TextTertiary,
                     modifier = Modifier.size(18.dp)
                 )
             }

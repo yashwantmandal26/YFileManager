@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -67,14 +68,15 @@ fun FileListContent(
                 Icon(
                     imageVector = Icons.Rounded.Folder,
                     contentDescription = null,
-                    tint = palette.textTertiary,
+                    tint = GlassTokens.TextTertiary,
                     modifier = Modifier.size(64.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "This folder is empty",
-                    color = palette.textSecondary,
-                    fontSize = 15.sp
+                    color = GlassTokens.TextSecondary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
@@ -104,9 +106,7 @@ fun FileListContent(
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = cardShape,
-                        customSurfaceColor = if (isSelected) {
-                            palette.accentGlow.copy(alpha = 0.25f)
-                        } else null
+                        customSurfaceColor = if (isSelected) Color(0xFF2E3B5B) else GlassTokens.SolidSurface
                     ) {
                         Column(
                             modifier = Modifier
@@ -118,7 +118,7 @@ fun FileListContent(
                                 modifier = Modifier
                                     .size(54.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(item.category.accentColor.copy(alpha = 0.16f)),
+                                    .background(GlassTokens.SolidSurfaceElevated),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (item.category == FileCategory.IMAGES && !item.isDirectory) {
@@ -144,13 +144,13 @@ fun FileListContent(
                                     Box(
                                         modifier = Modifier
                                             .matchParentSize()
-                                            .background(palette.accentGlow.copy(alpha = 0.4f)),
+                                            .background(Color(0xFF4338CA).copy(alpha = 0.85f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = palette.textPrimary,
+                                            tint = Color.White,
                                             modifier = Modifier.size(24.dp)
                                         )
                                     }
@@ -161,16 +161,16 @@ fun FileListContent(
 
                             Text(
                                 text = item.name,
-                                color = palette.textPrimary,
+                                color = GlassTokens.TextPrimary,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
 
                             Text(
                                 text = item.formattedSize,
-                                color = palette.textSecondary,
+                                color = GlassTokens.TextSecondary,
                                 fontSize = 10.sp
                             )
                         }
@@ -200,9 +200,7 @@ fun FileListContent(
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = cardShape,
-                        customSurfaceColor = if (isSelected) {
-                            palette.accentGlow.copy(alpha = 0.25f)
-                        } else null
+                        customSurfaceColor = if (isSelected) Color(0xFF2E3B5B) else GlassTokens.SolidSurface
                     ) {
                         Row(
                             modifier = Modifier
@@ -213,9 +211,9 @@ fun FileListContent(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(44.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(item.category.accentColor.copy(alpha = 0.16f)),
+                                    .background(GlassTokens.SolidSurfaceElevated),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (item.category == FileCategory.IMAGES && !item.isDirectory) {
@@ -241,13 +239,13 @@ fun FileListContent(
                                     Box(
                                         modifier = Modifier
                                             .matchParentSize()
-                                            .background(palette.accentGlow.copy(alpha = 0.5f)),
+                                            .background(Color(0xFF4338CA).copy(alpha = 0.85f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = palette.textPrimary,
+                                            tint = Color.White,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -257,17 +255,17 @@ fun FileListContent(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = item.name,
-                                    color = palette.textPrimary,
+                                    color = GlassTokens.TextPrimary,
                                     fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "${item.formattedSize} • ${item.formattedDate}",
-                                    color = palette.textSecondary,
-                                    fontSize = 11.sp
+                                    color = GlassTokens.TextSecondary,
+                                    fontSize = 12.sp
                                 )
                             }
                         }

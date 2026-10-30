@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,7 +72,8 @@ private fun CategoryCard(
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(GlassTokens.RadiusTile),
-        enableTilt = true,
+        customSurfaceColor = GlassTokens.SolidSurface,
+        elevation = GlassTokens.ElevationCard,
         onClick = onClick
     ) {
         Column(
@@ -84,8 +86,8 @@ private fun CategoryCard(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
-                    .background(category.accentColor.copy(alpha = 0.18f)),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(GlassTokens.SolidSurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -96,13 +98,13 @@ private fun CategoryCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(7.dp))
 
             Text(
                 text = category.title,
-                color = palette.textPrimary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
