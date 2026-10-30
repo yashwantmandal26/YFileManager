@@ -26,11 +26,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
@@ -57,6 +60,7 @@ import com.ymanager.app.core.model.FileItem
 import com.ymanager.app.core.model.SortDirection
 import com.ymanager.app.core.model.SortField
 import com.ymanager.app.core.model.SortOption
+import com.ymanager.app.ui.operations.BatchRenameDialog
 import com.ymanager.app.ui.operations.NewFolderDialog
 import com.ymanager.app.ui.operations.RenameDialog
 
@@ -75,6 +79,9 @@ fun BrowseScreen(
     onCopySelected: (Set<FileItem>) -> Unit,
     onMoveSelected: (Set<FileItem>) -> Unit,
     onRenameItem: (FileItem, String) -> Unit,
+    onBatchRename: (Map<FileItem, String>) -> Unit = {},
+    onCompressSelected: (List<FileItem>) -> Unit = {},
+    onOpenWebShare: () -> Unit = {},
     onCreateFolder: (String) -> Unit,
     onShareItems: (Set<FileItem>) -> Unit,
     modifier: Modifier = Modifier
@@ -86,6 +93,7 @@ fun BrowseScreen(
     var selectedItems by remember { mutableStateOf(setOf<FileItem>()) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
+    var showBatchRenameDialog by remember { mutableStateOf(false) }
     var itemToRename by remember { mutableStateOf<FileItem?>(null) }
 
     val sortedFiles = remember(files, sortOption) {
@@ -109,6 +117,15 @@ fun BrowseScreen(
                             selectedItems = emptySet()
                             onNavigateToPath(it)
                         }
+                    )
+                }
+
+                // Wi-Fi Web Share Quick Action
+                IconButton(onClick = onOpenWebShare) {
+                    Icon(
+                        imageVector = Icons.Rounded.Wifi,
+                        contentDescription = "PC Web Share",
+                        tint = palette.accentGlow
                     )
                 }
 
@@ -232,7 +249,7 @@ fun BrowseScreen(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         IconButton(onClick = { onCopySelected(selectedItems) }) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = palette.textPrimary)
                         }
@@ -243,6 +260,16 @@ fun BrowseScreen(
                             IconButton(onClick = { itemToRename = selectedItems.first() }) {
                                 Icon(Icons.Rounded.Edit, contentDescription = "Rename", tint = palette.textPrimary)
                             }
+                        } else {
+                            IconButton(onClick = { showBatchRenameDialog = true }) {
+                                Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = "Batch Rename", tint = palette.accentGlow)
+                            }
+                        }
+                        IconButton(onClick = {
+                            onCompressSelected(selectedItems.toList())
+                            selectedItems = emptySet()
+                        }) {
+                            Icon(Icons.Rounded.FolderZip, contentDescription = "Compress", tint = palette.textPrimary)
                         }
                         IconButton(onClick = { onShareItems(selectedItems) }) {
                             Icon(Icons.Rounded.Share, contentDescription = "Share", tint = palette.textPrimary)
@@ -277,6 +304,17 @@ fun BrowseScreen(
                 onConfirm = { name ->
                     showNewFolderDialog = false
                     onCreateFolder(name)
+                }
+            )
+        }
+
+        if (showBatchRenameDialog && selectedItems.isNotEmpty()) {
+            BatchRenameDialog(
+                selectedFiles = selectedItems.toList(),
+                onDismiss = { showBatchRenameDialog = false },
+                onApplyRename = { mappings ->
+                    onBatchRename(mappings)
+                    selectedItems = emptySet()
                 }
             )
         }

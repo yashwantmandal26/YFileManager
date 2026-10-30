@@ -8,6 +8,10 @@ import com.ymanager.app.core.model.FileCategory
 import com.ymanager.app.core.model.FileItem
 import com.ymanager.app.core.model.SortOption
 import com.ymanager.app.core.model.StorageInfo
+import com.ymanager.app.data.archive.ArchiveEngine
+import com.ymanager.app.data.cleaner.CleanScanResult
+import com.ymanager.app.data.cleaner.StorageCleanerEngine
+import com.ymanager.app.data.network.WebShareServer
 import com.ymanager.app.data.provider.ConflictResolution
 import com.ymanager.app.data.provider.LocalFileProvider
 import com.ymanager.app.data.provider.OperationQueue
@@ -29,6 +33,9 @@ class YManagerViewModel(application: Application) : AndroidViewModel(application
     private val localProvider = LocalFileProvider(application)
     private val trashManager = TrashManager(application)
     private val operationQueue = OperationQueue(viewModelScope, trashManager)
+    private val cleanerEngine = StorageCleanerEngine()
+    private val archiveEngine = ArchiveEngine()
+    private val webShareServer = WebShareServer(application)
 
     val rootPath: String = Environment.getExternalStorageDirectory().absolutePath
 
@@ -56,6 +63,20 @@ class YManagerViewModel(application: Application) : AndroidViewModel(application
     val currentOperation: StateFlow<OperationState?> = operationQueue.currentOperation
     val undoEvents: SharedFlow<UndoAction> = operationQueue.undoEvents
 
+    // Clean & Storage Analyzer State
+    private val _cleanScanResult = MutableStateFlow<CleanScanResult?>(null)
+    val cleanScanResult: StateFlow<CleanScanResult?> = _cleanScanResult.asStateFlow()
+
+    private val _isScanningClean = MutableStateFlow(false)
+    val isScanningClean: StateFlow<Boolean> = _isScanningClean.asStateFlow()
+
+    // Web Share Server State
+    private val _isWebShareRunning = MutableStateFlow(false)
+    val isWebShareRunning: StateFlow<Boolean> = _isWebShareRunning.asStateFlow()
+
+    private val _webShareUrl = MutableStateFlow<String?>(null)
+    val webShareUrl: StateFlow<String?> = _webShareUrl.asStateFlow()
+
     private val _toastMessage = MutableSharedFlow<String>()
     val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
 
@@ -68,6 +89,18 @@ class YManagerViewModel(application: Application) : AndroidViewModel(application
         loadRecentFiles()
         loadCurrentFolder()
         loadTrash()
+        runCleanScan()
+    }
+
+    fun runCleanScan() {
+        if (_isScanningClean.value) return
+        viewModelScope.launch {
+            _isScanningClean.value = true
+            try {
+                _cleanScanResult.value = cleanerEngine.runFullScan()
+            } catch (_: Exception) {}
+            _isScanningClean.value = false
+        }
     }
 
     fun loadStorageInfo() {
@@ -167,6 +200,19 @@ class YManagerViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun applyBatchRename(mappings: Map<FileItem, String>) {
+        viewModelScope.launch {
+            var count = 0
+            mappings.forEach { (item, newName) ->
+                if (item.name != newName) {
+                    localProvider.rename(item, newName).onSuccess { count++ }
+                }
+            }
+            loadCurrentFolder()
+            _toastMessage.emit("Renamed $count items")
+        }
+    }
+
     fun createFolder(name: String) {
         viewModelScope.launch {
             localProvider.createFolder(_currentPath.value, name).onSuccess {
@@ -174,6 +220,52 @@ class YManagerViewModel(application: Application) : AndroidViewModel(application
                 _toastMessage.emit("Folder created")
             }.onFailure {
                 _toastMessage.emit(it.message ?: "Failed to create folder")
+            }
+        }
+    }
+
+    fun createZipArchive(items: List<FileItem>, zipName: String) {
+        viewModelScope.launch {
+            val destZip = File(_currentPath.value, if (zipName.endsWith(".zip")) zipName else "$zipName.zip")
+            archiveEngine.createZip(items, destZip) { progress ->
+                // Progress handled
+            }.onSuccess {
+                loadCurrentFolder()
+                _toastMessage.emit("Archive created: ${destZip.name}")
+            }.onFailure {
+                _toastMessage.emit("Failed to create zip: ${it.message}")
+            }
+        }
+    }
+
+    fun extractZipArchive(zipFile: File) {
+        viewModelScope.launch {
+            val nameWithoutExt = zipFile.nameWithoutExtension
+            val destDir = File(zipFile.parentFile, nameWithoutExt)
+            archiveEngine.extractZip(zipFile, destDir) { progress ->
+                // Progress
+            }.onSuccess {
+                loadCurrentFolder()
+                _toastMessage.emit("Extracted to ${destDir.name}")
+            }.onFailure {
+                _toastMessage.emit("Extraction failed: ${it.message}")
+            }
+        }
+    }
+
+    fun toggleWebShare() {
+        viewModelScope.launch {
+            if (_isWebShareRunning.value) {
+                webShareServer.stopServer()
+                _isWebShareRunning.value = false
+                _webShareUrl.value = null
+            } else {
+                webShareServer.startServer().onSuccess { url ->
+                    _isWebShareRunning.value = true
+                    _webShareUrl.value = url
+                }.onFailure {
+                    _toastMessage.emit("Failed to start server: ${it.message}")
+                }
             }
         }
     }
@@ -210,5 +302,10 @@ class YManagerViewModel(application: Application) : AndroidViewModel(application
 
     fun cancelActiveOperation() {
         operationQueue.cancelCurrentOperation()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        webShareServer.stopServer()
     }
 }

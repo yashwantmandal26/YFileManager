@@ -14,7 +14,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,7 +36,9 @@ import com.ymanager.app.core.model.FileItem
 import com.ymanager.app.data.provider.UndoAction
 import com.ymanager.app.ui.YManagerViewModel
 import com.ymanager.app.ui.browse.BrowseScreen
+import com.ymanager.app.ui.clean.CleanScreen
 import com.ymanager.app.ui.home.HomeScreen
+import com.ymanager.app.ui.network.WebShareDialog
 import com.ymanager.app.ui.onboarding.PermissionOnboardingScreen
 import com.ymanager.app.ui.operations.OperationProgressBanner
 import com.ymanager.app.ui.operations.UndoSnackbar
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
                 val coroutineScope = rememberCoroutineScope()
 
                 var activeUndoAction by remember { mutableStateOf<UndoAction?>(null) }
+                var showWebShareDialog by remember { mutableStateOf(false) }
 
                 LaunchedEffect(Unit) {
                     viewModel.undoEvents.collect { undo ->
@@ -97,10 +99,20 @@ class MainActivity : ComponentActivity() {
                     val isGridView by viewModel.isGridView.collectAsState()
                     val sortOption by viewModel.sortOption.collectAsState()
 
+                    val cleanScanResult by viewModel.cleanScanResult.collectAsState()
+                    val isScanningClean by viewModel.isScanningClean.collectAsState()
+
+                    val isWebShareRunning by viewModel.isWebShareRunning.collectAsState()
+                    val webShareUrl by viewModel.webShareUrl.collectAsState()
+
                     // Back button handling
-                    BackHandler(enabled = currentTab == DockTab.BROWSE) {
-                        val handled = viewModel.navigateUp()
-                        if (!handled) {
+                    BackHandler(enabled = currentTab != DockTab.HOME) {
+                        if (currentTab == DockTab.BROWSE) {
+                            val handled = viewModel.navigateUp()
+                            if (!handled) {
+                                currentTab = DockTab.HOME
+                            }
+                        } else {
                             currentTab = DockTab.HOME
                         }
                     }
@@ -134,10 +146,11 @@ class MainActivity : ComponentActivity() {
                                     currentTab = currentTab,
                                     onTabSelected = { tab ->
                                         currentTab = tab
-                                        if (tab == DockTab.BROWSE) {
-                                            viewModel.loadCurrentFolder()
-                                        } else if (tab == DockTab.TRASH) {
-                                            viewModel.loadTrash()
+                                        when (tab) {
+                                            DockTab.BROWSE -> viewModel.loadCurrentFolder()
+                                            DockTab.TRASH -> viewModel.loadTrash()
+                                            DockTab.CLEAN -> viewModel.runCleanScan()
+                                            else -> {}
                                         }
                                     }
                                 )
@@ -160,7 +173,8 @@ class MainActivity : ComponentActivity() {
                                         currentTab = DockTab.BROWSE
                                     },
                                     onCleanClick = {
-                                        currentTab = DockTab.TRASH
+                                        currentTab = DockTab.CLEAN
+                                        viewModel.runCleanScan()
                                     }
                                 )
                             }
@@ -177,6 +191,9 @@ class MainActivity : ComponentActivity() {
                                     onFileClick = { file ->
                                         if (file.isDirectory) {
                                             viewModel.navigateToFolder(file.path)
+                                        } else if (file.extension == "zip") {
+                                            // Extract Zip option
+                                            viewModel.extractZipArchive(File(file.path))
                                         } else {
                                             openFile(file)
                                         }
@@ -193,6 +210,15 @@ class MainActivity : ComponentActivity() {
                                     onRenameItem = { item, newName ->
                                         viewModel.renameItem(item, newName)
                                     },
+                                    onBatchRename = { mappings ->
+                                        viewModel.applyBatchRename(mappings)
+                                    },
+                                    onCompressSelected = { items ->
+                                        viewModel.createZipArchive(items, "archive_${System.currentTimeMillis()}.zip")
+                                    },
+                                    onOpenWebShare = {
+                                        showWebShareDialog = true
+                                    },
                                     onCreateFolder = { name ->
                                         viewModel.createFolder(name)
                                     },
@@ -201,7 +227,17 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                             }
-                            DockTab.TRASH, DockTab.CLEAN -> {
+                            DockTab.CLEAN -> {
+                                CleanScreen(
+                                    scanResult = cleanScanResult,
+                                    isScanning = isScanningClean,
+                                    onRefreshScan = { viewModel.runCleanScan() },
+                                    onCleanFiles = { filesToClean ->
+                                        viewModel.deleteItems(filesToClean.toSet())
+                                    }
+                                )
+                            }
+                            DockTab.TRASH -> {
                                 TrashScreen(
                                     trashItems = trashItems,
                                     onRestoreItem = { viewModel.restoreTrash(it) },
@@ -210,7 +246,6 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             DockTab.SETTINGS -> {
-                                // Settings & Themes
                                 HomeScreen(
                                     storageInfo = storageInfo,
                                     recentFiles = emptyList(),
@@ -220,6 +255,16 @@ class MainActivity : ComponentActivity() {
                                     onCleanClick = {}
                                 )
                             }
+                        }
+
+                        // Wi-Fi Web Share Dialog
+                        if (showWebShareDialog) {
+                            WebShareDialog(
+                                isRunning = isWebShareRunning,
+                                serverUrl = webShareUrl,
+                                onToggleServer = { viewModel.toggleWebShare() },
+                                onDismiss = { showWebShareDialog = false }
+                            )
                         }
                     }
                 }
