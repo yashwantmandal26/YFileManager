@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ymanager.app.core.designsystem.DockTab
 import com.ymanager.app.core.model.FileCategory
 import com.ymanager.app.core.model.FileItem
 import com.ymanager.app.core.model.SortOption
@@ -82,6 +83,15 @@ class YManagerViewModel(application: Application) : AndroidViewModel(application
 
     private val _toastMessage = MutableSharedFlow<String>()
     val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
+
+    private val _navigateToTab = MutableSharedFlow<DockTab>()
+    val navigateToTab: SharedFlow<DockTab> = _navigateToTab.asSharedFlow()
+
+    fun requestTab(tab: DockTab) {
+        viewModelScope.launch {
+            _navigateToTab.emit(tab)
+        }
+    }
 
     init {
         refreshAll()

@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -45,6 +46,7 @@ import com.ymanager.app.core.designsystem.GlassThemeMode
 import com.ymanager.app.core.designsystem.YManagerTheme
 import com.ymanager.app.core.model.FileItem
 import com.ymanager.app.data.provider.UndoAction
+import com.ymanager.app.data.share.ShareSaveEngine
 import com.ymanager.app.ui.YManagerViewModel
 import com.ymanager.app.ui.browse.BrowseScreen
 import com.ymanager.app.ui.clean.CleanScreen
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
         }
 
         hasStoragePermissionState.value = checkStoragePermission()
+        handleIncomingShare(intent)
 
         setContent {
             var themeMode by remember { mutableStateOf(GlassThemeMode.DARK_GLASS) }
@@ -98,6 +101,12 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     viewModel.toastMessage.collect { msg ->
                         Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    viewModel.navigateToTab.collect { tab ->
+                        currentTab = tab
                     }
                 }
 
@@ -326,6 +335,46 @@ class MainActivity : ComponentActivity() {
         hasStoragePermissionState.value = granted
         if (granted) {
             viewModel.refreshAll()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingShare(intent)
+    }
+
+    private fun handleIncomingShare(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action ?: return
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+
+        val uris = ShareSaveEngine.extractUrisFromIntent(intent)
+        if (uris.isEmpty()) return
+
+        lifecycleScope.launch {
+            Toast.makeText(this@MainActivity, "Saving ${uris.size} file(s) to YManager...", Toast.LENGTH_SHORT).show()
+            val result = ShareSaveEngine.saveSharedUris(applicationContext, uris)
+            if (result.totalSaved > 0) {
+                val folderNames = result.targetFolders.joinToString(", ")
+                Toast.makeText(
+                    this@MainActivity,
+                    "Saved ${result.totalSaved} file(s) in YManager/$folderNames",
+                    Toast.LENGTH_LONG
+                ).show()
+
+                viewModel.refreshAll()
+                if (result.targetFolders.isNotEmpty()) {
+                    val primaryFolder = result.targetFolders.first()
+                    val targetDir = File(Environment.getExternalStorageDirectory(), "YManager/$primaryFolder")
+                    if (targetDir.exists()) {
+                        viewModel.navigateToFolder(targetDir.absolutePath)
+                        viewModel.requestTab(DockTab.BROWSE)
+                    }
+                }
+            } else {
+                Toast.makeText(this@MainActivity, "Failed to save shared files", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
