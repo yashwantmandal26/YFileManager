@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -346,14 +347,40 @@ class MainActivity : ComponentActivity() {
     private fun openFile(fileItem: FileItem) {
         try {
             val file = File(fileItem.path)
+            if (!file.exists()) {
+                Toast.makeText(this, "File does not exist", Toast.LENGTH_SHORT).show()
+                return
+            }
+
             val uri = FileProvider.getUriForFile(
                 this,
                 "${applicationContext.packageName}.fileprovider",
                 file
             )
+
+            val isApk = fileItem.extension.lowercase() == "apk"
+            if (isApk) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                    Toast.makeText(this, "Enable unknown apps permission to install APKs", Toast.LENGTH_LONG).show()
+                    val installSettings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(installSettings)
+                    return
+                }
+
+                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(installIntent)
+                return
+            }
+
+            val mime = fileItem.mimeType ?: "*/*"
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, fileItem.mimeType ?: "*/*")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             startActivity(Intent.createChooser(intent, "Open with"))
         } catch (e: Exception) {

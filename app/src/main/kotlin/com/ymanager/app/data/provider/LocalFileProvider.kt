@@ -187,33 +187,37 @@ class LocalFileProvider(
         val resolver = context.contentResolver
         val items = mutableListOf<FileItem>()
 
-        when (category) {
-            FileCategory.IMAGES -> queryMediaStore(
-                resolver,
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                items
-            )
-            FileCategory.VIDEOS -> queryMediaStore(
-                resolver,
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                items
-            )
-            FileCategory.AUDIO -> queryMediaStore(
-                resolver,
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                items
-            )
-            FileCategory.DOWNLOADS -> {
-                val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                if (downloadDir.exists()) {
-                    listFiles(downloadDir.absolutePath).getOrNull()?.let { items.addAll(it) }
+        try {
+            when (category) {
+                FileCategory.IMAGES -> queryMediaStore(
+                    resolver,
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    items
+                )
+                FileCategory.VIDEOS -> queryMediaStore(
+                    resolver,
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    items
+                )
+                FileCategory.AUDIO -> queryMediaStore(
+                    resolver,
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    items
+                )
+                FileCategory.DOWNLOADS -> {
+                    try {
+                        val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                        if (downloadDir.exists() && downloadDir.canRead()) {
+                            listFiles(downloadDir.absolutePath).getOrNull()?.let { items.addAll(it) }
+                        }
+                    } catch (_: Exception) {}
+                }
+                else -> {
+                    // Fast indexed MediaStore query + safe protected filesystem fallback
+                    queryFilesByExtensions(resolver, category.extensions, items)
                 }
             }
-            else -> {
-                // Fallback / generalized queries for Docs, APKs, Archives
-                queryFilesByExtensions(category.extensions, items)
-            }
-        }
+        } catch (_: Exception) {}
 
         items
     }
@@ -241,27 +245,32 @@ class LocalFileProvider(
                 null,
                 sortOrder
             )?.use { cursor ->
-                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
-                val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATA)
-                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE)
-                val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_MODIFIED)
-                val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
+                val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val dataCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                val sizeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+                val dateCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
+                val mimeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
 
                 while (cursor.moveToNext()) {
-                    val name = cursor.getString(nameCol) ?: continue
-                    val path = cursor.getString(dataCol) ?: continue
+                    val path = if (dataCol >= 0) cursor.getString(dataCol) else null
+                    if (path.isNullOrEmpty()) continue
                     val file = File(path)
                     if (!file.exists() || file.isDirectory) continue
+
+                    val name = if (nameCol >= 0) cursor.getString(nameCol) ?: file.name else file.name
+                    val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else file.length()
+                    val date = if (dateCol >= 0) cursor.getLong(dateCol) * 1000L else file.lastModified()
+                    val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
 
                     items.add(
                         FileItem(
                             id = path,
                             name = name,
                             path = path,
-                            size = cursor.getLong(sizeCol),
-                            lastModified = cursor.getLong(dateCol) * 1000L,
+                            size = size,
+                            lastModified = date,
                             isDirectory = false,
-                            mimeType = cursor.getString(mimeCol)
+                            mimeType = mime
                         )
                     )
                 }
@@ -282,27 +291,32 @@ class LocalFileProvider(
         )
         try {
             resolver.query(contentUri, projection, null, null, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { cursor ->
-                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-                val dataCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATA)
-                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
-                val dateCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
-                val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+                val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                val mimeCol = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
 
                 while (cursor.moveToNext()) {
-                    val path = cursor.getString(dataCol) ?: continue
-                    val name = cursor.getString(nameCol) ?: continue
+                    val path = if (dataCol >= 0) cursor.getString(dataCol) else null
+                    if (path.isNullOrEmpty()) continue
                     val file = File(path)
                     if (!file.exists()) continue
+
+                    val name = if (nameCol >= 0) cursor.getString(nameCol) ?: file.name else file.name
+                    val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else file.length()
+                    val date = if (dateCol >= 0) cursor.getLong(dateCol) * 1000L else file.lastModified()
+                    val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
 
                     outList.add(
                         FileItem(
                             id = path,
                             name = name,
                             path = path,
-                            size = cursor.getLong(sizeCol),
-                            lastModified = cursor.getLong(dateCol) * 1000L,
+                            size = size,
+                            lastModified = date,
                             isDirectory = false,
-                            mimeType = cursor.getString(mimeCol)
+                            mimeType = mime
                         )
                     )
                 }
@@ -310,34 +324,101 @@ class LocalFileProvider(
         } catch (_: Exception) {}
     }
 
-    private fun queryFilesByExtensions(extensions: Set<String>, outList: MutableList<FileItem>) {
+    private fun queryFilesByExtensions(
+        resolver: ContentResolver,
+        extensions: Set<String>,
+        outList: MutableList<FileItem>
+    ) {
         if (extensions.isEmpty()) return
-        val root = Environment.getExternalStorageDirectory()
-        // Scan common user directories rather than crawling whole system to avoid lag
-        val searchFolders = listOf(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
-            File(root, "Documents"),
-            File(root, "Download")
-        )
 
-        for (folder in searchFolders) {
-            if (folder.exists() && folder.isDirectory) {
-                folder.walkTopDown().maxDepth(3).forEach { f ->
-                    if (f.isFile && extensions.contains(f.extension.lowercase())) {
-                        outList.add(
-                            FileItem(
-                                id = f.absolutePath,
-                                name = f.name,
-                                path = f.absolutePath,
-                                size = f.length(),
-                                lastModified = f.lastModified(),
-                                isDirectory = false
-                            )
+        // 1. First, attempt indexed MediaStore query (Instant & 100% crash-proof across all Android versions)
+        try {
+            val projection = arrayOf(
+                MediaStore.Files.FileColumns._ID,
+                MediaStore.Files.FileColumns.DISPLAY_NAME,
+                MediaStore.Files.FileColumns.DATA,
+                MediaStore.Files.FileColumns.SIZE,
+                MediaStore.Files.FileColumns.DATE_MODIFIED,
+                MediaStore.Files.FileColumns.MIME_TYPE
+            )
+
+            val selectionParts = extensions.map { "${MediaStore.Files.FileColumns.DATA} LIKE ?" }
+            val selection = selectionParts.joinToString(" OR ")
+            val selectionArgs = extensions.map { "%.$it" }.toTypedArray()
+
+            resolver.query(
+                MediaStore.Files.getContentUri("external"),
+                projection,
+                selection,
+                selectionArgs,
+                "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
+            )?.use { cursor ->
+                val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val dataCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                val sizeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+                val dateCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
+                val mimeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
+
+                while (cursor.moveToNext()) {
+                    val path = if (dataCol >= 0) cursor.getString(dataCol) else null
+                    if (path.isNullOrEmpty()) continue
+                    val file = File(path)
+                    if (!file.exists() || file.isDirectory) continue
+
+                    val name = if (nameCol >= 0) cursor.getString(nameCol) ?: file.name else file.name
+                    val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else file.length()
+                    val date = if (dateCol >= 0) cursor.getLong(dateCol) * 1000L else file.lastModified()
+                    val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+
+                    outList.add(
+                        FileItem(
+                            id = path,
+                            name = name,
+                            path = path,
+                            size = size,
+                            lastModified = date,
+                            isDirectory = false,
+                            mimeType = mime
                         )
-                    }
+                    )
                 }
             }
+        } catch (_: Exception) {}
+
+        // 2. Safe filesystem fallback if MediaStore returned few/no results
+        if (outList.isEmpty()) {
+            try {
+                val root = Environment.getExternalStorageDirectory()
+                val searchFolders = listOf(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
+                    File(root, "Documents"),
+                    File(root, "Download")
+                )
+
+                for (folder in searchFolders) {
+                    try {
+                        if (folder.exists() && folder.isDirectory && folder.canRead()) {
+                            folder.walkTopDown()
+                                .maxDepth(3)
+                                .onFail { _, _ -> /* Ignore any inaccessible subdirectories */ }
+                                .filter { it.isFile && extensions.contains(it.extension.lowercase()) }
+                                .forEach { f ->
+                                    outList.add(
+                                        FileItem(
+                                            id = f.absolutePath,
+                                            name = f.name,
+                                            path = f.absolutePath,
+                                            size = f.length(),
+                                            lastModified = f.lastModified(),
+                                            isDirectory = false
+                                        )
+                                    )
+                                }
+                        }
+                    } catch (_: Exception) {}
+                }
+            } catch (_: Exception) {}
         }
     }
 }

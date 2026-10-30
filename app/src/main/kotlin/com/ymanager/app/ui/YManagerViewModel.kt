@@ -162,7 +162,11 @@ class YManagerViewModel(application: Application) : AndroidViewModel(application
 
     fun loadCategory(category: FileCategory) {
         viewModelScope.launch {
-            _files.value = localProvider.queryCategory(category)
+            try {
+                _files.value = localProvider.queryCategory(category)
+            } catch (_: Exception) {
+                _files.value = emptyList()
+            }
         }
     }
 
