@@ -37,107 +37,138 @@ class StorageCleanerEngine {
         val oldDownloads = mutableListOf<FileItem>()
         val candidateFilesForDuplicates = mutableListOf<FileItem>()
 
+        if (!root.exists() || !root.canRead()) {
+            return@withContext CleanScanResult(
+                largeFiles = emptyList(),
+                largeFilesTotalSize = 0L,
+                whatsappJunkFiles = emptyList(),
+                whatsappJunkTotalSize = 0L,
+                duplicateGroups = emptyList(),
+                duplicateWastedSize = 0L,
+                emptyFolders = emptyList(),
+                oldDownloads = emptyList(),
+                oldDownloadsTotalSize = 0L
+            )
+        }
+
         val ninetyDaysAgo = System.currentTimeMillis() - (90L * 24 * 60 * 60 * 1000)
         val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
 
-        // 1. Scan WhatsApp paths
-        val whatsappPaths = listOf(
-            File(root, "Android/media/com.whatsapp/WhatsApp/Media"),
-            File(root, "WhatsApp/Media")
-        )
+        // 1. Scan WhatsApp paths safely
+        try {
+            val whatsappPaths = listOf(
+                File(root, "Android/media/com.whatsapp/WhatsApp/Media"),
+                File(root, "WhatsApp/Media")
+            )
 
-        for (waRoot in whatsappPaths) {
-            if (waRoot.exists() && waRoot.isDirectory) {
-                val sentFolders = listOf(
-                    File(waRoot, "WhatsApp Video/Sent"),
-                    File(waRoot, "WhatsApp Images/Sent"),
-                    File(waRoot, "WhatsApp Animated Gifs/Sent"),
-                    File(waRoot, "WhatsApp Voice Notes")
-                )
-                for (folder in sentFolders) {
-                    if (folder.exists() && folder.isDirectory) {
-                        folder.walkTopDown().forEach { f ->
-                            if (f.isFile && f.length() > 0) {
-                                whatsappFiles.add(
+            for (waRoot in whatsappPaths) {
+                if (waRoot.exists() && waRoot.isDirectory) {
+                    val sentFolders = listOf(
+                        File(waRoot, "WhatsApp Video/Sent"),
+                        File(waRoot, "WhatsApp Images/Sent"),
+                        File(waRoot, "WhatsApp Animated Gifs/Sent"),
+                        File(waRoot, "WhatsApp Voice Notes")
+                    )
+                    for (folder in sentFolders) {
+                        if (folder.exists() && folder.isDirectory) {
+                            try {
+                                folder.walkTopDown()
+                                    .maxDepth(4)
+                                    .forEach { f ->
+                                        try {
+                                            if (f.isFile && f.length() > 0) {
+                                                whatsappFiles.add(
+                                                    FileItem(
+                                                        id = f.absolutePath,
+                                                        name = f.name,
+                                                        path = f.absolutePath,
+                                                        size = f.length(),
+                                                        lastModified = f.lastModified()
+                                                    )
+                                                )
+                                            }
+                                        } catch (_: Exception) {}
+                                    }
+                            } catch (_: Exception) {}
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        // 2. Scan external storage for Large Files, Old Downloads, and Empty Folders
+        try {
+            root.walkTopDown()
+                .maxDepth(5)
+                .onEnter { dir ->
+                    try {
+                        val name = dir.name
+                        !name.startsWith(".") && name != "data" && name != "obb" && dir.canRead()
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                .forEach { f ->
+                    try {
+                        if (f.isDirectory) {
+                            val children = f.list()
+                            if (children != null && children.isEmpty() && f != root) {
+                                emptyFolders.add(
                                     FileItem(
                                         id = f.absolutePath,
                                         name = f.name,
                                         path = f.absolutePath,
-                                        size = f.length(),
+                                        isDirectory = true
+                                    )
+                                )
+                            }
+                        } else if (f.isFile) {
+                            val length = f.length()
+
+                            // Large file threshold: > 100 MB
+                            if (length >= 100L * 1024 * 1024) {
+                                largeFiles.add(
+                                    FileItem(
+                                        id = f.absolutePath,
+                                        name = f.name,
+                                        path = f.absolutePath,
+                                        size = length,
+                                        lastModified = f.lastModified()
+                                    )
+                                )
+                            }
+
+                            // Old downloads
+                            if (f.startsWith(downloadDir) && f.lastModified() < ninetyDaysAgo && length > 0) {
+                                oldDownloads.add(
+                                    FileItem(
+                                        id = f.absolutePath,
+                                        name = f.name,
+                                        path = f.absolutePath,
+                                        size = length,
+                                        lastModified = f.lastModified()
+                                    )
+                                )
+                            }
+
+                            // Candidate for duplicate detection
+                            if (length in (1L * 1024 * 1024)..(200L * 1024 * 1024) && candidateFilesForDuplicates.size < 400) {
+                                candidateFilesForDuplicates.add(
+                                    FileItem(
+                                        id = f.absolutePath,
+                                        name = f.name,
+                                        path = f.absolutePath,
+                                        size = length,
                                         lastModified = f.lastModified()
                                     )
                                 )
                             }
                         }
-                    }
+                    } catch (_: Exception) {}
                 }
-            }
-        }
+        } catch (_: Exception) {}
 
-        // 2. Scan external storage for Large Files, Old Downloads, and Empty Folders
-        root.walkTopDown()
-            .onEnter { dir ->
-                // Skip hidden folders and Android/data to prevent permission halts
-                !dir.name.startsWith(".") && dir.name != "data" && dir.name != "obb"
-            }
-            .forEach { f ->
-                if (f.isDirectory) {
-                    val children = f.list()
-                    if (children != null && children.isEmpty() && f != root) {
-                        emptyFolders.add(
-                            FileItem(
-                                id = f.absolutePath,
-                                name = f.name,
-                                path = f.absolutePath,
-                                isDirectory = true
-                            )
-                        )
-                    }
-                } else if (f.isFile) {
-                    val length = f.length()
-
-                    // Large file threshold: > 100 MB
-                    if (length >= 100L * 1024 * 1024) {
-                        largeFiles.add(
-                            FileItem(
-                                id = f.absolutePath,
-                                name = f.name,
-                                path = f.absolutePath,
-                                size = length,
-                                lastModified = f.lastModified()
-                            )
-                        )
-                    }
-
-                    // Old downloads
-                    if (f.startsWith(downloadDir) && f.lastModified() < ninetyDaysAgo && length > 0) {
-                        oldDownloads.add(
-                            FileItem(
-                                id = f.absolutePath,
-                                name = f.name,
-                                path = f.absolutePath,
-                                size = length,
-                                lastModified = f.lastModified()
-                            )
-                        )
-                    }
-
-                    // Candidate for duplicate detection (> 1 MB and < 200 MB to be responsive)
-                    if (length in (1L * 1024 * 1024)..(200L * 1024 * 1024)) {
-                        candidateFilesForDuplicates.add(
-                            FileItem(
-                                id = f.absolutePath,
-                                name = f.name,
-                                path = f.absolutePath,
-                                size = length,
-                                lastModified = f.lastModified()
-                            )
-                        )
-                    }
-                }
-            }
-
-        // 3. Duplicate Detection (Fast size grouping then hash)
+        // 3. Duplicate Detection
         val duplicates = findDuplicates(candidateFilesForDuplicates)
 
         val duplicateWasted = duplicates.sumOf { (it.files.size - 1) * it.size }

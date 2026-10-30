@@ -89,11 +89,12 @@ class YManagerViewModel(application: Application) : AndroidViewModel(application
         loadRecentFiles()
         loadCurrentFolder()
         loadTrash()
-        runCleanScan()
     }
 
     fun runCleanScan() {
         if (_isScanningClean.value) return
+        val root = Environment.getExternalStorageDirectory()
+        if (!root.exists() || !root.canRead()) return
         viewModelScope.launch {
             _isScanningClean.value = true
             try {

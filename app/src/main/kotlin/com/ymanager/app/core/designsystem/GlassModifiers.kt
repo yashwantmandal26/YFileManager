@@ -1,6 +1,5 @@
 package com.ymanager.app.core.designsystem
 
-import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -11,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -24,8 +22,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Applies AuraGlass surface frosting and specular gradient border.
- * If [enableLiveBlur] is true and running on Android 12+, native RenderEffect blur is applied.
- * For high-frequency scrolling lists, set [enableLiveBlur] = false to preserve 120 FPS.
+ * Delivers genuine translucent 3D optical depth while keeping all text, icons,
+ * and controls razor-sharp and 100% readable.
  */
 @Composable
 fun Modifier.glassSurface(
@@ -38,22 +36,20 @@ fun Modifier.glassSurface(
 ): Modifier {
     val palette = LocalGlassPalette.current
 
-    if (palette.reduceTransparency) {
-        return this
-            .clip(shape)
-            .background(customSurfaceColor ?: palette.surfaceGlass)
-            .border(borderWidth, customBorderBrush ?: palette.borderBrush, shape)
+    val surfaceBrush = if (customSurfaceColor != null) {
+        Brush.linearGradient(listOf(customSurfaceColor, customSurfaceColor))
+    } else {
+        palette.surfaceBrush
     }
 
-    var modifier = this.clip(shape)
-
-    if (enableLiveBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        modifier = modifier.blur(blurRadius)
-    }
-
-    return modifier
-        .background(customSurfaceColor ?: palette.surfaceGlass)
-        .border(borderWidth, customBorderBrush ?: palette.borderBrush, shape)
+    return this
+        .clip(shape)
+        .background(brush = surfaceBrush)
+        .border(
+            width = borderWidth,
+            brush = customBorderBrush ?: palette.borderBrush,
+            shape = shape
+        )
 }
 
 /**
@@ -62,7 +58,7 @@ fun Modifier.glassSurface(
  */
 @Composable
 fun Modifier.glassCardTilt(
-    maxRotationDegrees: Float = 14f,
+    maxRotationDegrees: Float = 10f,
     enabled: Boolean = true
 ): Modifier {
     if (!enabled) return this
@@ -94,8 +90,8 @@ fun Modifier.glassCardTilt(
                 onDrag = { change, dragAmount ->
                     change.consume()
                     coroutineScope.launch {
-                        val targetY = (rotY.value + dragAmount.x * 0.08f).coerceIn(-maxRotationDegrees, maxRotationDegrees)
-                        val targetX = (rotX.value - dragAmount.y * 0.08f).coerceIn(-maxRotationDegrees, maxRotationDegrees)
+                        val targetY = (rotY.value + dragAmount.x * 0.06f).coerceIn(-maxRotationDegrees, maxRotationDegrees)
+                        val targetX = (rotX.value - dragAmount.y * 0.06f).coerceIn(-maxRotationDegrees, maxRotationDegrees)
                         rotY.snapTo(targetY)
                         rotX.snapTo(targetX)
                     }

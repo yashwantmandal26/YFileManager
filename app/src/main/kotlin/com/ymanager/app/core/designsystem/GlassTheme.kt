@@ -25,6 +25,7 @@ enum class GlassThemeMode {
 data class GlassColorPalette(
     val surfaceGlass: Color,
     val surfaceElevated: Color,
+    val surfaceBrush: Brush,
     val borderBrush: Brush,
     val textPrimary: Color,
     val textSecondary: Color,
@@ -38,6 +39,7 @@ val LocalGlassPalette = staticCompositionLocalOf {
     GlassColorPalette(
         surfaceGlass = Color(0x33FFFFFF),
         surfaceElevated = Color(0x4DFFFFFF),
+        surfaceBrush = Brush.linearGradient(listOf(Color(0xFF1E2640).copy(alpha = 0.75f), Color(0xFF111827).copy(alpha = 0.60f))),
         borderBrush = GlassTokens.SpecularBorderDark,
         textPrimary = Color.White,
         textSecondary = Color(0xB3FFFFFF),
@@ -58,7 +60,7 @@ fun YManagerTheme(
     val context = LocalContext.current
     val isDark = themeMode != GlassThemeMode.LIGHT_GLASS
 
-    // Material 3 Dynamic Color base
+    // Material 3 Color base
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -81,6 +83,10 @@ fun YManagerTheme(
         reduceTransparency -> GlassColorPalette(
             surfaceGlass = if (isDark) Color(0xFF1E293B) else Color(0xFFFFFFFF),
             surfaceElevated = if (isDark) Color(0xFF334155) else Color(0xFFF8FAFC),
+            surfaceBrush = Brush.linearGradient(
+                if (isDark) listOf(Color(0xFF1E293B), Color(0xFF1E293B))
+                else listOf(Color(0xFFFFFFFF), Color(0xFFFFFFFF))
+            ),
             borderBrush = Brush.linearGradient(listOf(Color.Gray.copy(alpha = 0.3f), Color.Gray.copy(alpha = 0.1f))),
             textPrimary = if (isDark) Color.White else Color(0xFF0F172A),
             textSecondary = if (isDark) Color(0xCCFFFFFF) else Color(0xFF475569),
@@ -90,8 +96,9 @@ fun YManagerTheme(
             reduceTransparency = true
         )
         themeMode == GlassThemeMode.AMOLED_BLACK -> GlassColorPalette(
-            surfaceGlass = Color.White.copy(alpha = GlassTokens.SurfaceAlphaAmoled),
-            surfaceElevated = Color.White.copy(alpha = 0.14f),
+            surfaceGlass = Color(0xFF121212),
+            surfaceElevated = Color(0xFF1E1E1E),
+            surfaceBrush = Brush.linearGradient(listOf(Color(0xFF18181B), Color(0xFF09090B))),
             borderBrush = GlassTokens.SpecularBorderAmoled,
             textPrimary = Color.White,
             textSecondary = Color(0xCCFFFFFF),
@@ -103,10 +110,16 @@ fun YManagerTheme(
         themeMode == GlassThemeMode.DARK_GLASS -> GlassColorPalette(
             surfaceGlass = Color.White.copy(alpha = GlassTokens.SurfaceAlphaDark),
             surfaceElevated = Color.White.copy(alpha = 0.22f),
+            surfaceBrush = Brush.linearGradient(
+                listOf(
+                    Color(0xFF1E293B).copy(alpha = 0.82f),
+                    Color(0xFF0F172A).copy(alpha = 0.68f)
+                )
+            ),
             borderBrush = GlassTokens.SpecularBorderDark,
             textPrimary = Color.White,
-            textSecondary = Color(0xB3FFFFFF),
-            textTertiary = Color(0x80FFFFFF),
+            textSecondary = Color(0xCCFFFFFF),
+            textTertiary = Color(0x99FFFFFF),
             accentGlow = Color(0xFF818CF8),
             backgroundBase = Color(0xFF090D16),
             reduceTransparency = false
@@ -114,6 +127,12 @@ fun YManagerTheme(
         else -> GlassColorPalette(
             surfaceGlass = Color.White.copy(alpha = GlassTokens.SurfaceAlphaLight),
             surfaceElevated = Color.White.copy(alpha = 0.35f),
+            surfaceBrush = Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.92f),
+                    Color.White.copy(alpha = 0.82f)
+                )
+            ),
             borderBrush = GlassTokens.SpecularBorderLight,
             textPrimary = Color(0xFF0F172A),
             textSecondary = Color(0xFF334155),

@@ -49,9 +49,11 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     private val viewModel: YManagerViewModel by viewModels()
+    private val hasStoragePermissionState = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        hasStoragePermissionState.value = checkStoragePermission()
 
         setContent {
             var themeMode by remember { mutableStateOf(GlassThemeMode.DARK_GLASS) }
@@ -61,7 +63,7 @@ class MainActivity : ComponentActivity() {
                 themeMode = themeMode,
                 reduceTransparency = reduceTransparency
             ) {
-                var hasStoragePermission by remember { mutableStateOf(checkStoragePermission()) }
+                val hasStoragePermission by hasStoragePermissionState
                 var currentTab by remember { mutableStateOf(DockTab.HOME) }
                 val coroutineScope = rememberCoroutineScope()
 
@@ -83,8 +85,8 @@ class MainActivity : ComponentActivity() {
                 if (!hasStoragePermission) {
                     PermissionOnboardingScreen(
                         onPermissionsGranted = {
-                            hasStoragePermission = checkStoragePermission()
-                            if (hasStoragePermission) {
+                            hasStoragePermissionState.value = checkStoragePermission()
+                            if (hasStoragePermissionState.value) {
                                 viewModel.refreshAll()
                             }
                         }
@@ -274,7 +276,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (checkStoragePermission()) {
+        val granted = checkStoragePermission()
+        hasStoragePermissionState.value = granted
+        if (granted) {
             viewModel.refreshAll()
         }
     }
