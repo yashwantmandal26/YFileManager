@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.ymanager.app"
+    namespace = "com.yfilemanager.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.ymanager.app"
+        applicationId = "com.yfilemanager.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -40,6 +40,10 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -66,6 +70,7 @@ dependencies {
 
     // Storage & Background
     implementation(libs.androidx.documentfile)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.work.runtime.ktx)
 
     // Jetpack Compose

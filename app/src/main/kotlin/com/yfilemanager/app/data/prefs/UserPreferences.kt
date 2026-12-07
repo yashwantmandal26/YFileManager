@@ -1,0 +1,60 @@
+package com.yfilemanager.app.data.prefs
+
+import android.content.Context
+import com.yfilemanager.app.core.designsystem.GlassThemeMode
+import com.yfilemanager.app.core.model.SortDirection
+import com.yfilemanager.app.core.model.SortField
+import com.yfilemanager.app.core.model.SortOption
+
+class UserPreferences(context: Context) {
+
+    private val prefs = context.getSharedPreferences("yfilemanager_prefs", Context.MODE_PRIVATE)
+
+    fun getThemeMode(): GlassThemeMode {
+        val raw = prefs.getString(KEY_THEME_MODE, GlassThemeMode.DARK_GLASS.name)
+        return runCatching { GlassThemeMode.valueOf(raw ?: "") }.getOrDefault(GlassThemeMode.DARK_GLASS)
+    }
+
+    fun setThemeMode(mode: GlassThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
+
+    fun isGridView(): Boolean = prefs.getBoolean(KEY_GRID_VIEW, false)
+
+    fun setGridView(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GRID_VIEW, enabled).apply()
+    }
+
+    fun showHiddenFiles(): Boolean = prefs.getBoolean(KEY_SHOW_HIDDEN, false)
+
+    fun setShowHiddenFiles(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_HIDDEN, enabled).apply()
+    }
+
+    fun getSortOption(): SortOption {
+        val fieldName = prefs.getString(KEY_SORT_FIELD, SortField.NAME.name)
+        val dirName = prefs.getString(KEY_SORT_DIRECTION, SortDirection.ASCENDING.name)
+        val foldersFirst = prefs.getBoolean(KEY_SORT_FOLDERS_FIRST, true)
+
+        val field = runCatching { SortField.valueOf(fieldName ?: "") }.getOrDefault(SortField.NAME)
+        val dir = runCatching { SortDirection.valueOf(dirName ?: "") }.getOrDefault(SortDirection.ASCENDING)
+        return SortOption(field = field, direction = dir, foldersFirst = foldersFirst)
+    }
+
+    fun setSortOption(option: SortOption) {
+        prefs.edit()
+            .putString(KEY_SORT_FIELD, option.field.name)
+            .putString(KEY_SORT_DIRECTION, option.direction.name)
+            .putBoolean(KEY_SORT_FOLDERS_FIRST, option.foldersFirst)
+            .apply()
+    }
+
+    companion object {
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_GRID_VIEW = "grid_view"
+        private const val KEY_SHOW_HIDDEN = "show_hidden"
+        private const val KEY_SORT_FIELD = "sort_field"
+        private const val KEY_SORT_DIRECTION = "sort_direction"
+        private const val KEY_SORT_FOLDERS_FIRST = "sort_folders_first"
+    }
+}
