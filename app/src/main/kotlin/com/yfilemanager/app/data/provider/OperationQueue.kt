@@ -57,7 +57,8 @@ data class OperationSummary(
 class OperationQueue(
     private val scope: CoroutineScope,
     private val trashManager: TrashManager,
-    private val archiveEngine: ArchiveEngine = ArchiveEngine()
+    private val archiveEngine: ArchiveEngine = ArchiveEngine(),
+    private val onPathMoved: (from: String, to: String, isDirectory: Boolean) -> Unit = { _, _, _ -> }
 ) {
     private val _currentOperation = MutableStateFlow<OperationState?>(null)
     val currentOperation: StateFlow<OperationState?> = _currentOperation.asStateFlow()
@@ -185,6 +186,9 @@ class OperationQueue(
                         }
                     }
 
+                    if (!sourceFile.exists()) {
+                        onPathMoved(sourceFile.absolutePath, destFile.absolutePath, destFile.isDirectory)
+                    }
                     movedRecords.add(destFile to sourceFile)
                     affectedPaths.add(sourceFile.absolutePath)
                     affectedPaths.add(destFile.absolutePath)
@@ -207,6 +211,9 @@ class OperationQueue(
                                                 current.copyTo(original, overwrite = true)
                                                 current.delete()
                                             }
+                                        }
+                                        if (!current.exists()) {
+                                            onPathMoved(current.absolutePath, original.absolutePath, original.isDirectory)
                                         }
                                     }
                                 }

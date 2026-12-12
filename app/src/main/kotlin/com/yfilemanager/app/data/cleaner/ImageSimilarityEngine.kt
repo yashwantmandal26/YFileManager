@@ -76,19 +76,45 @@ class ImageSimilarityEngine(private val context: Context? = null) {
             saveCache(cacheFile, cache)
         }
 
-        clusterSignatures(signatures, sensitivity.maxHammingDistance)
+        val scanContext = coroutineContext
+        val previews = mutableMapOf<String, IntArray?>()
+        clusterSignatures(signatures, sensitivity.maxHammingDistance) { item ->
+            scanContext.ensureActive()
+            if (item.path !in previews) {
+                previews[item.path] = withNormalizedBitmap(File(item.path), PREVIEW_SIDE * 2) { bitmap, _, _ ->
+                    readScaledPixels(bitmap, PREVIEW_SIDE, PREVIEW_SIDE)
+                }
+            }
+            previews[item.path]
+        }
     }
 
-    private fun computeSignatureForFile(file: File): CachedImageSignature? {
+    private fun computeSignatureForFile(file: File): CachedImageSignature? =
+        withNormalizedBitmap(file, 64) { bitmap, width, height ->
+            val pixels = readScaledPixels(bitmap, 9, 8)
+            val luminance = IntArray(pixels.size) { idx ->
+                val c = pixels[idx]
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val b = c and 0xFF
+                (r * 299 + g * 587 + b * 114) / 1000
+            }
+            CachedImageSignature(computeDHashFromLuminance(luminance), width, height)
+        }
+
+    private fun <T> withNormalizedBitmap(
+        file: File,
+        minSampleSide: Int,
+        read: (Bitmap, Int, Int) -> T
+    ): T? {
         return try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-            val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, 64, 64)
             val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.RGB_565
+                inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, minSampleSide)
+                inPreferredConfig = Bitmap.Config.ARGB_8888
             }
             val rawBitmap = BitmapFactory.decodeFile(file.absolutePath, decodeOpts) ?: return null
 
@@ -99,41 +125,35 @@ class ImageSimilarityEngine(private val context: Context? = null) {
                 )
             }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
-            val normalized = applyExifOrientation(rawBitmap, orientation)
-            if (normalized !== rawBitmap) rawBitmap.recycle()
-
-            val scaled = Bitmap.createScaledBitmap(normalized, 9, 8, true)
-            val normWidth = normalized.width
-            val normHeight = normalized.height
-            if (scaled !== normalized) normalized.recycle()
-
-            val pixels = IntArray(9 * 8)
-            scaled.getPixels(pixels, 0, 9, 0, 0, 9, 8)
-            scaled.recycle()
-
-            val luminance = IntArray(9 * 8) { idx ->
-                val c = pixels[idx]
-                val r = (c shr 16) and 0xFF
-                val g = (c shr 8) and 0xFF
-                val b = c and 0xFF
-                (r * 299 + g * 587 + b * 114) / 1000
+            val swapAxes = when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_ROTATE_270,
+                ExifInterface.ORIENTATION_TRANSPOSE, ExifInterface.ORIENTATION_TRANSVERSE -> true
+                else -> false
             }
+            val width = if (swapAxes) bounds.outHeight else bounds.outWidth
+            val height = if (swapAxes) bounds.outWidth else bounds.outHeight
 
-            val dHash = computeDHashFromLuminance(luminance)
-            val origW = if (orientation == ExifInterface.ORIENTATION_ROTATE_90 || orientation == ExifInterface.ORIENTATION_ROTATE_270) {
-                bounds.outHeight
-            } else bounds.outWidth
-            val origH = if (orientation == ExifInterface.ORIENTATION_ROTATE_90 || orientation == ExifInterface.ORIENTATION_ROTATE_270) {
-                bounds.outWidth
-            } else bounds.outHeight
-
-            CachedImageSignature(
-                hash = dHash,
-                width = max(origW, normWidth),
-                height = max(origH, normHeight)
-            )
+            try {
+                val normalized = applyExifOrientation(rawBitmap, orientation)
+                try {
+                    read(normalized, width, height)
+                } finally {
+                    if (normalized !== rawBitmap) normalized.recycle()
+                }
+            } finally {
+                rawBitmap.recycle()
+            }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun readScaledPixels(bitmap: Bitmap, width: Int, height: Int): IntArray {
+        val scaled = Bitmap.createScaledBitmap(bitmap, width, height, true)
+        return try {
+            IntArray(width * height).also { scaled.getPixels(it, 0, width, 0, 0, width, height) }
+        } finally {
+            if (scaled !== bitmap) scaled.recycle()
         }
     }
 
@@ -162,14 +182,11 @@ class ImageSimilarityEngine(private val context: Context? = null) {
         }
     }
 
-    private fun calculateInSampleSize(width: Int, height: Int, reqWidth: Int, reqHeight: Int): Int {
+    private fun calculateInSampleSize(width: Int, height: Int, minSampleSide: Int): Int {
         var inSampleSize = 1
-        if (height > reqHeight || width > reqWidth) {
-            val halfHeight = height / 2
-            val halfWidth = width / 2
-            while (halfHeight / inSampleSize >= reqHeight && halfWidth / inSampleSize >= reqWidth) {
-                inSampleSize *= 2
-            }
+        val halfShortSide = min(width, height) / 2
+        while (halfShortSide / inSampleSize >= minSampleSide) {
+            inSampleSize *= 2
         }
         return inSampleSize
     }
@@ -223,9 +240,13 @@ class ImageSimilarityEngine(private val context: Context? = null) {
     )
 
     companion object {
-        const val ALGORITHM_VERSION = 1
+        const val ALGORITHM_VERSION = 2
         private const val MAX_SIMILARITY_SCAN_IMAGES = 600
         private const val CACHE_FILE_NAME = "yfilemanager_dhash_cache.json"
+        internal const val PREVIEW_SIDE = 64
+        private const val TILE_SIDE = 8
+        private const val MAX_IMAGE_RMS_DIFFERENCE = 12
+        private const val MAX_TILE_RMS_DIFFERENCE = 27
 
         fun buildCacheKey(item: FileItem): String {
             val contentId = item.uri?.toString() ?: item.path
@@ -257,7 +278,7 @@ class ImageSimilarityEngine(private val context: Context? = null) {
             if (a.width <= 0 || a.height <= 0 || b.width <= 0 || b.height <= 0) return false
             val ratioA = a.width.toFloat() / a.height.toFloat()
             val ratioB = b.width.toFloat() / b.height.toFloat()
-            if (abs(ratioA - ratioB) > 0.18f) return false
+            if (min(ratioA, ratioB) / max(ratioA, ratioB) < 0.92f) return false
 
             val areaA = a.width.toLong() * a.height.toLong()
             val areaB = b.width.toLong() * b.height.toLong()
@@ -268,7 +289,8 @@ class ImageSimilarityEngine(private val context: Context? = null) {
 
         fun clusterSignatures(
             signatures: List<ImageWithSignature>,
-            maxHammingDistance: Int
+            maxHammingDistance: Int,
+            previewFor: (FileItem) -> IntArray?
         ): List<SimilarImageGroup> {
             val visited = BooleanArray(signatures.size)
             val groups = mutableListOf<SimilarImageGroup>()
@@ -282,10 +304,7 @@ class ImageSimilarityEngine(private val context: Context? = null) {
                 for (j in i + 1 until signatures.size) {
                     if (visited[j]) continue
                     val candidate = signatures[j]
-                    if (
-                        areAspectAndResolutionCompatible(seed.sig, candidate.sig) &&
-                        hammingDistance(seed.sig.hash, candidate.sig.hash) <= maxHammingDistance
-                    ) {
+                    if (cluster.all { areCloseMatches(it, candidate, maxHammingDistance, previewFor) }) {
                         cluster.add(candidate)
                         visited[j] = true
                     }
@@ -309,6 +328,49 @@ class ImageSimilarityEngine(private val context: Context? = null) {
             }
 
             return groups.sortedByDescending { it.files.sumOf { f -> f.size } }
+        }
+
+        private fun areCloseMatches(
+            a: ImageWithSignature,
+            b: ImageWithSignature,
+            maxHammingDistance: Int,
+            previewFor: (FileItem) -> IntArray?
+        ): Boolean {
+            if (!areAspectAndResolutionCompatible(a.sig, b.sig)) return false
+            if (hammingDistance(a.sig.hash, b.sig.hash) > maxHammingDistance) return false
+            val first = previewFor(a.item) ?: return false
+            val second = previewFor(b.item) ?: return false
+            return haveMatchingContent(first, second)
+        }
+
+        private fun haveMatchingContent(a: IntArray, b: IntArray): Boolean {
+            val maxTileError = TILE_SIDE * TILE_SIDE * MAX_TILE_RMS_DIFFERENCE * MAX_TILE_RMS_DIFFERENCE
+            val maxImageError = PREVIEW_SIDE * PREVIEW_SIDE * MAX_IMAGE_RMS_DIFFERENCE * MAX_IMAGE_RMS_DIFFERENCE
+            var imageError = 0
+
+            // Shared borders and UI chrome can hide meaningful differences in a whole-image score.
+            for (top in 0 until PREVIEW_SIDE step TILE_SIDE) {
+                for (left in 0 until PREVIEW_SIDE step TILE_SIDE) {
+                    var tileError = 0
+                    for (y in top until top + TILE_SIDE) {
+                        for (x in left until left + TILE_SIDE) {
+                            val index = y * PREVIEW_SIDE + x
+                            val p = a[index]
+                            val q = b[index]
+                            val red = abs(((p shr 16) and 0xFF) - ((q shr 16) and 0xFF))
+                            val green = abs(((p shr 8) and 0xFF) - ((q shr 8) and 0xFF))
+                            val blue = abs((p and 0xFF) - (q and 0xFF))
+                            val alpha = abs((p ushr 24) - (q ushr 24))
+                            val difference = maxOf(maxOf(red, green, blue), alpha)
+                            tileError += difference * difference
+                        }
+                    }
+                    if (tileError > maxTileError) return false
+                    imageError += tileError
+                    if (imageError > maxImageError) return false
+                }
+            }
+            return true
         }
     }
 }

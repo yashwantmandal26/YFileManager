@@ -63,6 +63,7 @@ import com.yfilemanager.app.core.model.StorageInfo
 import com.yfilemanager.app.data.cleaner.CompressibleImageCandidate
 import com.yfilemanager.app.data.cleaner.CompressionMode
 import com.yfilemanager.app.data.cleaner.DryRunResult
+import com.yfilemanager.app.ui.components.FileRemovalDialog
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -89,6 +90,7 @@ fun ImageCompressorSheet(
     }
     var showInfoDialog by remember { mutableStateOf(false) }
     var previewCandidate by remember { mutableStateOf<CompressibleImageCandidate?>(null) }
+    var pendingOptimization by remember { mutableStateOf<List<FileItem>>(emptyList()) }
 
     val supportedCandidates = remember(candidates, dryRunResults) {
         candidates.filter { it.isSupported && dryRunResults[it.file.path]?.isWorthwhile != false }
@@ -308,9 +310,7 @@ fun ImageCompressorSheet(
 
                 Button(
                     onClick = {
-                        val toCompress = selectedCandidates.map { it.file }
-                        onDismiss()
-                        onCompressSelected(toCompress)
+                        pendingOptimization = selectedCandidates.map { it.file }
                     },
                     enabled = measuredSelectionIsReady,
                     modifier = Modifier
@@ -339,6 +339,26 @@ fun ImageCompressorSheet(
 
     if (showInfoDialog) {
         CompressionInfoDialog(onDismiss = { showInfoDialog = false })
+    }
+
+    if (pendingOptimization.isNotEmpty()) {
+        val image = pendingOptimization.singleOrNull()
+        FileRemovalDialog(
+            title = "Replace originals with optimized images?",
+            message = if (image != null) {
+                "The original \"${image.name}\" will move to the Recycle Bin."
+            } else {
+                "The ${pendingOptimization.size} original images will move to the Recycle Bin."
+            },
+            action = "Optimize",
+            onConfirm = {
+                val files = pendingOptimization
+                pendingOptimization = emptyList()
+                onDismiss()
+                onCompressSelected(files)
+            },
+            onDismiss = { pendingOptimization = emptyList() }
+        )
     }
 
     previewCandidate?.let { candidate ->
@@ -400,7 +420,6 @@ private fun CompressorCandidateRow(
                         .data(candidate.file.uri ?: File(candidate.file.path))
                         .size(144)
                         .memoryCacheKey("${candidate.file.path}_${candidate.file.lastModified}_144")
-                        .crossfade(true)
                         .build()
                 }
                 AsyncImage(
@@ -516,7 +535,6 @@ private fun BeforeAfterPreviewDialog(
                         ImageRequest.Builder(context)
                             .data(candidate.file.uri ?: File(candidate.file.path))
                             .size(512)
-                            .crossfade(true)
                             .build()
                     }
                     AsyncImage(
@@ -630,7 +648,7 @@ private fun CompressionInfoDialog(onDismiss: () -> Unit) {
                 )
                 InfoSection(
                     title = "Recycle Bin Safety",
-                    body = "Each compressed file is validated before replacement, and the original file is moved to YFileManager's 30-day Recycle Bin so you can undo anytime."
+                    body = "Each compressed file is validated before replacement. You can restore the original from the Recycle Bin."
                 )
                 InfoSection(
                     title = "Why Files May Be Skipped",

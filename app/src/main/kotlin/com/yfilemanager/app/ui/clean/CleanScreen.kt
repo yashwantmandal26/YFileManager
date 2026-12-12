@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -68,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import com.yfilemanager.app.core.designsystem.GlassCard
 import com.yfilemanager.app.core.designsystem.GlassTokens
 import com.yfilemanager.app.core.designsystem.LocalGlassPalette
+import com.yfilemanager.app.core.designsystem.MotionTokens
 import com.yfilemanager.app.core.model.FileItem
 import com.yfilemanager.app.core.model.StorageInfo
 import com.yfilemanager.app.data.cleaner.CategoryCleanupResult
@@ -110,7 +110,7 @@ fun CleanScreen(
     scanResult: CleanScanResult?,
     isScanning: Boolean,
     onRefreshScan: () -> Unit,
-    onCleanFiles: (List<FileItem>) -> Unit,
+    onCleanFiles: (List<FileItem>, onConfirmed: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     cleanupScanState: CleanupScanState = CleanupScanState(),
     compressorCandidates: List<CompressibleImageCandidate> = emptyList(),
@@ -196,7 +196,7 @@ fun CleanScreen(
             item(key = "hero") {
                 val smoothProgress by animateFloatAsState(
                     targetValue = cleanupScanState.progress.fraction.coerceIn(0f, 1f),
-                    animationSpec = spring(stiffness = 280f),
+                    animationSpec = tween(MotionTokens.Progress),
                     label = "CleanScanProgress"
                 )
 
@@ -291,12 +291,12 @@ fun CleanScreen(
                         val isSelected = tab == selectedTab
                         val bg by animateColorAsState(
                             targetValue = if (isSelected) palette.accentGlow else palette.surfaceGlass,
-                            animationSpec = tween(180),
+                            animationSpec = tween(MotionTokens.Feedback),
                             label = "CleanTabBg"
                         )
                         val borderColor by animateColorAsState(
                             targetValue = if (isSelected) palette.accentGlow else palette.borderColor,
-                            animationSpec = tween(180),
+                            animationSpec = tween(MotionTokens.Feedback),
                             label = "CleanTabBorder"
                         )
                         val catResult = tab.category?.let { cleanupScanState.categories[it] }
@@ -333,7 +333,7 @@ fun CleanScreen(
             item(key = "tab_content") {
                 AnimatedContent(
                     targetState = selectedTab,
-                    transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(140))) },
+                    transitionSpec = { fadeIn(tween(MotionTokens.Enter)) togetherWith fadeOut(tween(MotionTokens.Exit)) },
                     label = "CleanTabBody"
                 ) { tab ->
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -448,7 +448,7 @@ fun CleanScreen(
                             if (cat == CleanupCategory.IMAGES) {
                                 CleanerActionCard(
                                     title = "Image Optimizer",
-                                    subtitle = "Visual quality control • Keep Date & GPS",
+                                    subtitle = "Compress images and keep date and location",
                                     sizeText = "Optimize",
                                     icon = Icons.Rounded.AutoFixHigh,
                                     accentColor = Color(0xFFA855F7),
@@ -494,9 +494,8 @@ fun CleanScreen(
                 selectedForDeletion = selectedForDeletion,
                 onSelectionChange = { selectedForDeletion = it },
                 onConfirmMoveToTrash = { itemsToDelete ->
-                    activeReviewSheet = null
                     if (itemsToDelete.isNotEmpty()) {
-                        onCleanFiles(itemsToDelete)
+                        onCleanFiles(itemsToDelete) { activeReviewSheet = null }
                     }
                 },
                 onDismiss = { activeReviewSheet = null }

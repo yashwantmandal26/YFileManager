@@ -2,6 +2,7 @@ package com.yfilemanager.app.data.archive
 
 import androidx.compose.runtime.Immutable
 import com.yfilemanager.app.core.model.FileItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -10,6 +11,7 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
@@ -54,7 +56,8 @@ class ArchiveEngine {
         onProgress: (Float) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         try {
-            val sourceFiles = sources.map { File(it.path) }.filter { it.exists() }
+            val sourceFiles = sources.map { File(it.path) }
+            val rootNames = mutableSetOf<String>()
             val totalBytes = sourceFiles.sumOf { computeTotalBytes(it) }.coerceAtLeast(1L)
             var processedBytes = 0L
             var lastEmit = 0L
@@ -62,7 +65,8 @@ class ArchiveEngine {
             ZipOutputStream(BufferedOutputStream(FileOutputStream(destZipFile), IO_BUFFER_SIZE)).use { zos ->
                 for (file in sourceFiles) {
                     coroutineContext.ensureActive()
-                    addFileToZip(file, "", zos) { chunkBytes ->
+                    val entryName = uniqueEntryName(file, rootNames)
+                    addFileToZip(file, entryName, zos) { chunkBytes ->
                         processedBytes += chunkBytes
                         val now = System.currentTimeMillis()
                         if (now - lastEmit >= 75L) {
@@ -74,6 +78,9 @@ class ArchiveEngine {
             }
             onProgress(1f)
             Result.success(destZipFile)
+        } catch (e: CancellationException) {
+            destZipFile.delete()
+            throw e
         } catch (e: Exception) {
             if (destZipFile.exists()) destZipFile.delete()
             Result.failure(e)
@@ -147,18 +154,19 @@ class ArchiveEngine {
 
     private suspend fun addFileToZip(
         file: File,
-        parentPath: String,
+        entryName: String,
         zos: ZipOutputStream,
         onBytesWritten: (Int) -> Unit
     ) {
         coroutineContext.ensureActive()
-        val entryName = if (parentPath.isEmpty()) file.name else "$parentPath/${file.name}"
+        if (Files.isSymbolicLink(file.toPath())) return
         if (file.isDirectory) {
             val dirEntry = ZipEntry("$entryName/")
             zos.putNextEntry(dirEntry)
             zos.closeEntry()
+            val childNames = mutableSetOf<String>()
             file.listFiles()?.forEach { child ->
-                addFileToZip(child, entryName, zos, onBytesWritten)
+                addFileToZip(child, "$entryName/${uniqueEntryName(child, childNames)}", zos, onBytesWritten)
             }
         } else {
             val zipEntry = ZipEntry(entryName)
@@ -176,11 +184,23 @@ class ArchiveEngine {
         }
     }
 
+    private fun uniqueEntryName(file: File, usedNames: MutableSet<String>): String {
+        val name = file.name.replace('\\', '_')
+        val ext = if (file.isDirectory || '.' !in name) "" else "." + name.substringAfterLast('.')
+        val base = name.removeSuffix(ext)
+        var candidate = name
+        var index = 2
+        while (!usedNames.add(candidate.lowercase())) {
+            candidate = "${base}_${index++}$ext"
+        }
+        return candidate
+    }
+
     private fun computeTotalBytes(file: File): Long {
         if (file.isFile) return file.length()
         var total = 0L
-        file.walkTopDown().onFail { _, _ -> }.forEach {
-            if (it.isFile) total += it.length()
+        file.walkTopDown().onEnter { !Files.isSymbolicLink(it.toPath()) }.forEach {
+            if (it.isFile && !Files.isSymbolicLink(it.toPath())) total += it.length()
         }
         return total
     }

@@ -1,15 +1,16 @@
 package com.yfilemanager.app.ui.onboarding
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.yfilemanager.app.core.designsystem.GlassCard
 import com.yfilemanager.app.core.designsystem.GlassTokens
 import com.yfilemanager.app.core.designsystem.LocalGlassPalette
+import com.yfilemanager.app.core.designsystem.MotionTokens
 
 @Composable
 fun PermissionOnboardingScreen(
@@ -66,6 +68,11 @@ fun PermissionOnboardingScreen(
     val palette = LocalGlassPalette.current
     val context = LocalContext.current
     var currentPage by remember { mutableIntStateOf(0) }
+    val requestLegacyStorage = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        onPermissionsGranted()
+    }
 
     val pages = listOf(
         Triple(
@@ -111,13 +118,13 @@ fun PermissionOnboardingScreen(
                     targetState = currentPage,
                     transitionSpec = {
                         (slideInHorizontally(
-                            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-                            initialOffsetX = { it / 2 }
-                        ) + fadeIn(tween(220))).togetherWith(
+                            animationSpec = tween(MotionTokens.Enter),
+                            initialOffsetX = { it / 5 }
+                        ) + fadeIn(tween(MotionTokens.Enter))).togetherWith(
                             slideOutHorizontally(
-                                animationSpec = tween(180),
-                                targetOffsetX = { -it / 2 }
-                            ) + fadeOut(tween(160))
+                                animationSpec = tween(MotionTokens.Exit),
+                                targetOffsetX = { -it / 5 }
+                            ) + fadeOut(tween(MotionTokens.Exit))
                         )
                     },
                     label = "OnboardingPage"
@@ -175,12 +182,12 @@ fun PermissionOnboardingScreen(
                         val active = index == currentPage
                         val dotWidth by animateDpAsState(
                             targetValue = if (active) 22.dp else 7.dp,
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                            animationSpec = tween(MotionTokens.Enter),
                             label = "DotWidth"
                         )
                         val dotColor by animateColorAsState(
                             targetValue = if (active) palette.accentGlow else palette.borderColor,
-                            animationSpec = tween(200),
+                            animationSpec = tween(MotionTokens.Feedback),
                             label = "DotColor"
                         )
 
@@ -201,7 +208,11 @@ fun PermissionOnboardingScreen(
                         if (currentPage < pages.size - 1) {
                             currentPage++
                         } else {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                                requestLegacyStorage.launch(
+                                    arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                )
+                            } else {
                                 if (!Environment.isExternalStorageManager()) {
                                     try {
                                         val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
@@ -213,8 +224,8 @@ fun PermissionOnboardingScreen(
                                         context.startActivity(intent)
                                     }
                                 }
+                                onPermissionsGranted()
                             }
-                            onPermissionsGranted()
                         }
                     },
                     modifier = Modifier

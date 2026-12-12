@@ -24,6 +24,7 @@ import com.yfilemanager.app.data.cleaner.ImageCompressionEngine
 import com.yfilemanager.app.data.cleaner.ScanStatus
 import com.yfilemanager.app.data.cleaner.StorageCleanerEngine
 import com.yfilemanager.app.data.network.WebShareServer
+import com.yfilemanager.app.data.share.ShareArchive
 import com.yfilemanager.app.data.prefs.UserPreferences
 import com.yfilemanager.app.data.provider.ConflictResolution
 import com.yfilemanager.app.data.provider.FileChecksums
@@ -69,7 +70,7 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
     private val localProvider = LocalFileProvider(application)
     private val trashManager = TrashManager(application)
     private val archiveEngine = ArchiveEngine()
-    private val operationQueue = OperationQueue(viewModelScope, trashManager, archiveEngine)
+    private val operationQueue = OperationQueue(viewModelScope, trashManager, archiveEngine, prefs::moveFileOpeners)
     private val cleanerEngine = StorageCleanerEngine(application)
     private val imageCompressionEngine = ImageCompressionEngine(application)
     private val webShareServer = WebShareServer(application)
@@ -111,8 +112,8 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
     private val _clipboard = MutableStateFlow<ClipboardState?>(null)
     val clipboard: StateFlow<ClipboardState?> = _clipboard.asStateFlow()
 
-    private val _recentFiles = MutableStateFlow<List<FileItem>>(emptyList())
-    val recentFiles: StateFlow<List<FileItem>> = _recentFiles.asStateFlow()
+    private val _recentFiles = MutableStateFlow<List<FileItem>?>(null)
+    val recentFiles: StateFlow<List<FileItem>?> = _recentFiles.asStateFlow()
 
     private val _storageInfo = MutableStateFlow(StorageInfo(0L, 0L))
     val storageInfo: StateFlow<StorageInfo> = _storageInfo.asStateFlow()
@@ -125,6 +126,9 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
 
     private val _sortOption = MutableStateFlow(prefs.getSortOption())
     val sortOption: StateFlow<SortOption> = _sortOption.asStateFlow()
+
+    private val _recentSortOption = MutableStateFlow(SortOption(SortField.DATE, SortDirection.DESCENDING))
+    val recentSortOption: StateFlow<SortOption> = _recentSortOption.asStateFlow()
 
     private val _showHiddenFiles = MutableStateFlow(prefs.showHiddenFiles())
     val showHiddenFiles: StateFlow<Boolean> = _showHiddenFiles.asStateFlow()
@@ -188,6 +192,10 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
 
     private val _webShareUrl = MutableStateFlow<String?>(null)
     val webShareUrl: StateFlow<String?> = _webShareUrl.asStateFlow()
+    private val _webShareFileName = MutableStateFlow<String?>(null)
+    val webShareFileName: StateFlow<String?> = _webShareFileName.asStateFlow()
+    private val _isPreparingWebShare = MutableStateFlow(false)
+    val isPreparingWebShare: StateFlow<Boolean> = _isPreparingWebShare.asStateFlow()
 
     private val _toastMessage = MutableSharedFlow<String>()
     val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
@@ -196,16 +204,13 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
     val navigateToTab: SharedFlow<DockTab> = _navigateToTab.asSharedFlow()
 
     private var primaryLoadJob: Job? = null
+    private var recentLoadJob: Job? = null
     private var secondaryLoadJob: Job? = null
     private var deepSearchJob: Job? = null
     private var checksumJob: Job? = null
     private var cleanScanJob: Job? = null
     private var compressorScanJob: Job? = null
     private var dryRunJob: Job? = null
-
-    init {
-        refreshAll()
-    }
 
     fun requestTab(tab: DockTab) {
         viewModelScope.launch {
@@ -265,8 +270,9 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun loadRecentFiles() {
-        viewModelScope.launch {
-            _recentFiles.value = localProvider.queryRecentFiles()
+        recentLoadJob?.cancel()
+        recentLoadJob = viewModelScope.launch {
+            _recentFiles.value = localProvider.queryRecentFiles(includeHidden = _showHiddenFiles.value)
         }
     }
 
@@ -277,16 +283,18 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun navigateToFolder(path: String) {
-        _deepSearchResults.value = null
+        val mode = BrowseMode.Folder(path)
+        if (_browseMode.value != mode) {
+            clearDeepSearch()
+            _files.value = emptyList()
+        }
         _currentPath.value = path
-        _browseMode.value = BrowseMode.Folder(path)
         loadCurrentFolder()
     }
 
     fun navigateUp(): Boolean {
         if (_browseMode.value is BrowseMode.Category) {
-            _browseMode.value = BrowseMode.Folder(_currentPath.value)
-            loadCurrentFolder()
+            navigateToFolder(_currentPath.value)
             return true
         }
         val current = _currentPath.value
@@ -303,28 +311,25 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
         primaryLoadJob?.cancel()
         val path = _currentPath.value
         _browseMode.value = BrowseMode.Folder(path)
+        _isLoadingFiles.value = true
         primaryLoadJob = viewModelScope.launch {
-            _isLoadingFiles.value = true
-            localProvider.listFiles(path).onSuccess { list ->
-                _files.value = if (_showHiddenFiles.value) {
-                    list
-                } else {
-                    list.filter { !it.isHidden }
-                }
-            }.onFailure {
-                _files.value = emptyList()
-            }
+            _files.value = localProvider.listFiles(path, includeHidden = _showHiddenFiles.value).getOrDefault(emptyList())
             _isLoadingFiles.value = false
         }
     }
 
     fun toggleDualPane() {
-        val next = !_isDualPaneEnabled.value
-        _isDualPaneEnabled.value = next
-        if (next) loadSecondaryFolder()
+        setDualPaneEnabled(!_isDualPaneEnabled.value)
+    }
+
+    fun setDualPaneEnabled(enabled: Boolean) {
+        if (enabled == _isDualPaneEnabled.value) return
+        _isDualPaneEnabled.value = enabled
+        if (enabled) loadSecondaryFolder()
     }
 
     fun navigateSecondaryFolder(path: String) {
+        if (_secondaryPath.value != path) _secondaryFiles.value = emptyList()
         _secondaryPath.value = path
         loadSecondaryFolder()
     }
@@ -343,17 +348,9 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
     fun loadSecondaryFolder() {
         secondaryLoadJob?.cancel()
         val path = _secondaryPath.value
+        _isLoadingSecondary.value = true
         secondaryLoadJob = viewModelScope.launch {
-            _isLoadingSecondary.value = true
-            localProvider.listFiles(path).onSuccess { list ->
-                _secondaryFiles.value = if (_showHiddenFiles.value) {
-                    list
-                } else {
-                    list.filter { !it.isHidden }
-                }
-            }.onFailure {
-                _secondaryFiles.value = emptyList()
-            }
+            _secondaryFiles.value = localProvider.listFiles(path, includeHidden = _showHiddenFiles.value).getOrDefault(emptyList())
             _isLoadingSecondary.value = false
         }
     }
@@ -363,15 +360,25 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
         _showHiddenFiles.value = next
         prefs.setShowHiddenFiles(next)
         reloadActiveBrowseContext()
+        _recentFiles.value = null
+        loadRecentFiles()
         if (_isDualPaneEnabled.value) loadSecondaryFolder()
     }
 
     fun loadCategory(category: FileCategory) {
         primaryLoadJob?.cancel()
-        _deepSearchResults.value = null
-        _browseMode.value = BrowseMode.Category(category)
+        val mode = BrowseMode.Category(category)
+        if (_browseMode.value != mode) {
+            clearDeepSearch()
+            _files.value = emptyList()
+        }
+        _browseMode.value = mode
+        if (category == FileCategory.RECENT) {
+            _isLoadingFiles.value = false
+            return
+        }
+        _isLoadingFiles.value = true
         primaryLoadJob = viewModelScope.launch {
-            _isLoadingFiles.value = true
             try {
                 _files.value = localProvider.queryCategory(category)
             } catch (_: Exception) {
@@ -416,7 +423,7 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun selectSortField(field: SortField) {
-        val current = _sortOption.value
+        val current = activeSortOption()
         val next = if (current.field == field) {
             current.copy(
                 direction = if (current.direction == SortDirection.ASCENDING) {
@@ -432,12 +439,23 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
             }
             current.copy(field = field, direction = defaultDir)
         }
-        setSortOption(next)
+        setActiveSortOption(next)
     }
 
     fun toggleFoldersFirst() {
         val current = _sortOption.value
         setSortOption(current.copy(foldersFirst = !current.foldersFirst))
+    }
+
+    private fun activeSortOption(): SortOption =
+        if (_browseMode.value == BrowseMode.Category(FileCategory.RECENT)) _recentSortOption.value else _sortOption.value
+
+    private fun setActiveSortOption(option: SortOption) {
+        if (_browseMode.value == BrowseMode.Category(FileCategory.RECENT)) {
+            _recentSortOption.value = option
+        } else {
+            setSortOption(option)
+        }
     }
 
     fun setSortOption(option: SortOption) {
@@ -525,8 +543,10 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
 
     fun renameItem(item: FileItem, newName: String) {
         viewModelScope.launch {
-            localProvider.rename(item, newName).onSuccess {
+            localProvider.rename(item, newName).onSuccess { renamed ->
+                prefs.moveFileOpeners(item.path, renamed.path, item.isDirectory)
                 reloadActiveBrowseContext()
+                if (_isDualPaneEnabled.value) loadSecondaryFolder()
                 loadRecentFiles()
                 _toastMessage.emit("Renamed successfully")
             }.onFailure {
@@ -540,10 +560,14 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
             var count = 0
             mappings.forEach { (item, newName) ->
                 if (item.name != newName) {
-                    localProvider.rename(item, newName).onSuccess { count++ }
+                    localProvider.rename(item, newName).onSuccess { renamed ->
+                        prefs.moveFileOpeners(item.path, renamed.path, item.isDirectory)
+                        count++
+                    }
                 }
             }
             reloadActiveBrowseContext()
+            if (_isDualPaneEnabled.value) loadSecondaryFolder()
             loadRecentFiles()
             _toastMessage.emit("Renamed $count item(s)")
         }
@@ -620,19 +644,49 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun toggleWebShare() {
+        if (_isPreparingWebShare.value) return
+        _isPreparingWebShare.value = true
         viewModelScope.launch {
-            if (_isWebShareRunning.value) {
-                webShareServer.stopServer()
-                _isWebShareRunning.value = false
-                _webShareUrl.value = null
-            } else {
-                webShareServer.startServer().onSuccess { url ->
-                    _isWebShareRunning.value = true
-                    _webShareUrl.value = url
-                }.onFailure {
-                    _toastMessage.emit("Failed to start server: ${it.message}")
+            try {
+                if (_isWebShareRunning.value) {
+                    webShareServer.stopServer()
+                    _isWebShareRunning.value = false
+                    _webShareUrl.value = null
+                    _webShareFileName.value = null
+                } else {
+                    startWebShare(null)
                 }
+            } finally {
+                _isPreparingWebShare.value = false
             }
+        }
+    }
+
+    fun startSelectedWebShare(items: Set<FileItem>) {
+        if (items.isEmpty() || _isPreparingWebShare.value) return
+        _isPreparingWebShare.value = true
+        viewModelScope.launch {
+            try {
+                val file = items.singleOrNull()?.takeUnless { it.isDirectory }?.let { File(it.path) }
+                    ?: ShareArchive.create(getApplication<Application>().cacheDir, items)
+                startWebShare(file)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _toastMessage.emit("Couldn't share the selection: ${e.message.orEmpty()}")
+            } finally {
+                _isPreparingWebShare.value = false
+            }
+        }
+    }
+
+    private suspend fun startWebShare(file: File?) {
+        webShareServer.startServer(file).onSuccess { url ->
+            _webShareFileName.value = file?.name
+            _webShareUrl.value = url
+            _isWebShareRunning.value = true
+        }.onFailure {
+            _toastMessage.emit("Couldn't start PC sharing: ${it.message.orEmpty()}")
         }
     }
 
@@ -642,6 +696,8 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
                 localProvider.notifyMediaChanged(listOf(restored.path))
                 loadTrash()
                 reloadActiveBrowseContext()
+                if (_isDualPaneEnabled.value) loadSecondaryFolder()
+                loadRecentFiles()
                 loadStorageInfo()
                 _toastMessage.emit("Restored ${item.name}")
             }

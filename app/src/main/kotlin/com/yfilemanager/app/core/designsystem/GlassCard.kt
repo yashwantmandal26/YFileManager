@@ -1,8 +1,7 @@
 package com.yfilemanager.app.core.designsystem
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -20,8 +19,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -47,18 +44,15 @@ fun GlassCard(
     var cardModifier = modifier
 
     if (isInteractive) {
-        val interactionSource = remember { MutableInteractionSource() }
+        val interactionSource = if (enablePressScale) remember { MutableInteractionSource() } else null
         val rippleColor = if (palette.isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
 
-        if (enablePressScale) {
+        if (interactionSource != null) {
             val isPressed by interactionSource.collectIsPressedAsState()
             val animatedScale by animateFloatAsState(
-                targetValue = if (isPressed) 0.97f else 1.0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                ),
-                label = "GlassCardPressBounce"
+                targetValue = if (isPressed) 0.985f else 1f,
+                animationSpec = tween(MotionTokens.Feedback),
+                label = "Card press"
             )
             cardModifier = cardModifier.graphicsLayer {
                 scaleX = animatedScale
@@ -79,15 +73,11 @@ fun GlassCard(
             )
 
         cardModifier = if (onLongClick != null) {
-            val haptics = LocalHapticFeedback.current
             cardModifier.combinedClickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = rippleColor),
                 onClick = { onClick?.invoke() },
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongClick()
-                }
+                onLongClick = onLongClick
             )
         } else {
             cardModifier.clickable(

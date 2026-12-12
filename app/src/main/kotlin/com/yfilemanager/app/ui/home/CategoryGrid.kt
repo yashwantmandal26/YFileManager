@@ -1,13 +1,13 @@
 package com.yfilemanager.app.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,44 +17,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.yfilemanager.app.core.designsystem.GlassCard
-import com.yfilemanager.app.core.designsystem.GlassColorPalette
-import com.yfilemanager.app.core.designsystem.GlassTokens
 import com.yfilemanager.app.core.designsystem.LocalGlassPalette
 import com.yfilemanager.app.core.model.FileCategory
 
-@Composable
-fun CategoryGrid(
-    onCategoryClick: (FileCategory) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalGlassPalette.current
-    val categories = FileCategory.entries
-    val rows = categories.chunked(4)
+private val homeCategories = listOf(
+    FileCategory.DOWNLOADS, FileCategory.IMAGES, FileCategory.VIDEOS,
+    FileCategory.DOCUMENTS, FileCategory.AUDIO, FileCategory.APKS
+)
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        rows.forEach { rowItems ->
+@Composable
+fun CategoryGrid(onCategoryClick: (FileCategory) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        homeCategories.chunked(3).forEach { categories ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                rowItems.forEach { category ->
-                    Box(modifier = Modifier.weight(1f)) {
-                        CategoryCard(
-                            category = category,
-                            palette = palette,
-                            onClick = { onCategoryClick(category) }
-                        )
-                    }
+                categories.forEach { category ->
+                    CategoryTile(category, { onCategoryClick(category) }, Modifier.weight(1f))
                 }
             }
         }
@@ -62,50 +46,32 @@ fun CategoryGrid(
 }
 
 @Composable
-private fun CategoryCard(
-    category: FileCategory,
-    palette: GlassColorPalette,
-    onClick: () -> Unit
-) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(GlassTokens.RadiusTile),
-        customSurfaceColor = palette.surfaceGlass,
-        elevation = GlassTokens.ElevationCard,
-        onClick = onClick
+private fun CategoryTile(category: FileCategory, onClick: () -> Unit, modifier: Modifier) {
+    val palette = LocalGlassPalette.current
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier.heightIn(min = 80.dp).clip(shape).background(palette.surfaceGlass)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 2.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp, horizontal = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Box(
+            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                .background(category.accentColor.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(palette.surfaceElevated),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = category.icon,
-                    contentDescription = category.title,
-                    tint = category.accentColor,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(7.dp))
-
-            Text(
-                text = category.title,
-                color = palette.textPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Icon(
+                category.icon,
+                contentDescription = null,
+                tint = category.accentColor,
+                modifier = Modifier.size(21.dp)
             )
         }
+        Text(
+            text = category.title,
+            color = palette.textPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }

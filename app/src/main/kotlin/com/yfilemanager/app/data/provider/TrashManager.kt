@@ -16,6 +16,8 @@ import java.io.File
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
 
+internal const val RECYCLE_BIN_DIRECTORY = ".YFileManager_Trash"
+
 @Immutable
 data class TrashItem(
     val id: String,
@@ -38,9 +40,9 @@ class TrashManager(private val context: Context) {
         get() {
             val root = Environment.getExternalStorageDirectory()
             val dir = if (root.canWrite()) {
-                File(root, ".YFileManager_Trash")
+                File(root, RECYCLE_BIN_DIRECTORY)
             } else {
-                File(context.filesDir, ".YFileManager_Trash")
+                File(context.filesDir, RECYCLE_BIN_DIRECTORY)
             }
             if (!dir.exists()) dir.mkdirs()
             return dir
@@ -231,18 +233,12 @@ class TrashManager(private val context: Context) {
         val raw = readManifestRawLocked()
         if (raw.isEmpty()) return emptyList()
 
-        val cutoff = System.currentTimeMillis() - RETENTION_MILLIS
         val active = mutableListOf<TrashItem>()
         var changed = false
 
         for (item in raw) {
             val file = File(item.trashPath)
             if (!file.exists()) {
-                changed = true
-                continue
-            }
-            if (item.deletionTime < cutoff) {
-                if (file.isDirectory) file.deleteRecursively() else file.delete()
                 changed = true
                 continue
             }
@@ -312,6 +308,5 @@ class TrashManager(private val context: Context) {
     }
 
     companion object {
-        private const val RETENTION_MILLIS = 30L * 24 * 60 * 60 * 1000
     }
 }

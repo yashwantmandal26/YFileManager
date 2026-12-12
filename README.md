@@ -13,8 +13,8 @@
 - 🖼️ **Review photos** in groups of exact duplicates or visually similar shots, and find older screenshots.
 - 📉 **Compress JPEGs** at quality 78, 84, or 90, with the measured output size shown before you apply changes.
 - 🗜️ **Work with ZIP files** by creating archives, previewing their contents, or extracting files.
-- 📲 **Share files** over local Wi-Fi or save incoming files directly from the Android share menu.
-- ♻️ **Recover files** from the in-app Recycle Bin within 30 days.
+- 📲 **Share files** over local Wi-Fi or choose **YFileManager** in the Android share menu to save offline copies in `Downloads/Shared with YFileManager/<source app>`.
+- ♻️ **Recover files** from the in-app Recycle Bin until you confirm permanent deletion.
 
 ## Install
 
@@ -23,6 +23,14 @@
 3. Launch **YFileManager** and follow the storage access prompts. On Android 11 and later, all-files access supports browsing and managing folders in shared storage.
 
 > YFileManager uses the package ID `com.yfilemanager.app`. Android installs it separately from YManager, with its own app settings and Recycle Bin.
+
+## Publish an in-app update
+
+1. Set a higher `versionCode` and the matching three-part `versionName` in `app/build.gradle.kts`, or pass `-PreleaseVersionCode=3 -PreleaseVersionName=1.1.1` to Gradle.
+2. Generate the **release** APK with the same signing key used for the previous GitHub APK. The release build runs code and resource shrinking.
+3. Publish a stable GitHub release tagged with the version, such as `v1.1.1`. Attach the signed APK as `YFileManager-v1.1.1.apk`. The release title and description appear in the app alongside the download size.
+
+Installed release builds check when opened, at most once every six hours after a successful check. **Settings → Check for updates** checks immediately. Android presents its install confirmation and may request install permission for YFileManager the first time.
 
 ## Compress photos
 

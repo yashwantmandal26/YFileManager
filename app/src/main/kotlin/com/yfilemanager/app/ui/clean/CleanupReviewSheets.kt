@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,6 +67,14 @@ fun CleanupReviewModalSheet(
     val palette = LocalGlassPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val totalSelectedBytes = remember(selectedForDeletion) { selectedForDeletion.sumOf { it.size } }
+    val selectedCount = selectedForDeletion.size
+    val itemLabel = if (similarGroups.isNotEmpty()) "image" else "item"
+    val itemCount = if (items.size == 1) "1 $itemLabel" else "${items.size} ${itemLabel}s"
+    val selectionSummary = if (selectedCount == 0) {
+        "None selected"
+    } else {
+        "$selectedCount selected (${StorageInfo.formatBytes(totalSelectedBytes)})"
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -88,11 +97,11 @@ fun CleanupReviewModalSheet(
                         color = palette.textPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${items.size} item(s) • ${StorageInfo.formatBytes(totalSelectedBytes)} selected",
+                        text = "$itemCount • $selectionSummary",
                         color = palette.textSecondary,
                         fontSize = 11.sp
                     )
@@ -153,32 +162,21 @@ fun CleanupReviewModalSheet(
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${group.files.size} visually similar photos",
-                                        color = palette.textPrimary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Select manually",
-                                        color = palette.textSecondary,
-                                        fontSize = 11.sp
-                                    )
-                                }
+                                Text(
+                                    text = "${group.files.size} close matches",
+                                    color = palette.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
 
                                 group.files.forEach { file ->
                                     val isChecked = selectedForDeletion.contains(file)
-                                    val isBest = file.path == group.suggestedKeepPath
                                     ReviewFileRow(
                                         item = file,
                                         isChecked = isChecked,
-                                        badgeText = if (isBest) "Best Shot" else null,
+                                        badgeText = if (file.path == group.suggestedKeepPath) "Suggested to keep" else null,
                                         badgeColor = palette.successColor,
+                                        showFullImage = true,
                                         onToggle = {
                                             onSelectionChange(
                                                 if (isChecked) selectedForDeletion - file
@@ -298,15 +296,18 @@ fun CleanupReviewModalSheet(
                 onClick = { onConfirmMoveToTrash(selectedForDeletion.toList()) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
+                    .heightIn(min = 50.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = palette.dangerColor),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.dangerColor,
+                    contentColor = Color.White,
+                    disabledContentColor = palette.textSecondary
+                ),
                 enabled = selectedForDeletion.isNotEmpty()
             ) {
                 Text(
-                    text = "Move ${selectedForDeletion.size} item(s) to Trash (${StorageInfo.formatBytes(totalSelectedBytes)})",
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    text = "Move to Trash",
+                    fontWeight = FontWeight.Bold
                 )
             }
 
@@ -321,6 +322,7 @@ private fun ReviewFileRow(
     isChecked: Boolean,
     badgeText: String?,
     badgeColor: Color,
+    showFullImage: Boolean = false,
     onToggle: () -> Unit
 ) {
     val palette = LocalGlassPalette.current
@@ -350,13 +352,12 @@ private fun ReviewFileRow(
                         .data(item.uri ?: File(item.path))
                         .size(144)
                         .memoryCacheKey("${item.path}_${item.lastModified}_144")
-                        .crossfade(true)
                         .build()
                 }
                 AsyncImage(
                     model = request,
                     contentDescription = item.name,
-                    contentScale = ContentScale.Crop,
+                    contentScale = if (showFullImage) ContentScale.Fit else ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -370,27 +371,21 @@ private fun ReviewFileRow(
         }
 
         Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            Text(
+                text = item.name,
+                color = palette.textPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (badgeText != null) {
                 Text(
-                    text = item.name,
-                    color = palette.textPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    text = badgeText,
+                    color = badgeColor,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
                 )
-                if (badgeText != null) {
-                    Text(
-                        text = badgeText,
-                        color = badgeColor,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
             }
             Text(
                 text = if (item.formattedDate.isNotEmpty()) {

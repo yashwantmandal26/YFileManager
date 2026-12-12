@@ -20,7 +20,7 @@ data class SortOption(
     val direction: SortDirection = SortDirection.ASCENDING,
     val foldersFirst: Boolean = true
 ) {
-    fun sort(items: List<FileItem>): List<FileItem> {
+    fun sort(items: List<FileItem>, useDateAdded: Boolean = false): List<FileItem> {
         if (items.size <= 1) return items
         val comparator = Comparator<FileItem> { a, b ->
             if (foldersFirst && a.isDirectory != b.isDirectory) {
@@ -29,7 +29,11 @@ data class SortOption(
 
             val primary = when (field) {
                 SortField.NAME -> compareNatural(a.name, b.name)
-                SortField.DATE -> a.lastModified.compareTo(b.lastModified)
+                SortField.DATE -> if (useDateAdded) {
+                    a.dateAdded.compareTo(b.dateAdded)
+                } else {
+                    a.lastModified.compareTo(b.lastModified)
+                }
                 SortField.SIZE -> a.size.compareTo(b.size)
                 SortField.TYPE -> {
                     val extCmp = a.extension.compareTo(b.extension, ignoreCase = true)

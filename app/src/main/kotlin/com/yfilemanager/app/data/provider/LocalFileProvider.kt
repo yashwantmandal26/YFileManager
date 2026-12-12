@@ -12,13 +12,17 @@ import androidx.compose.runtime.Immutable
 import com.yfilemanager.app.core.model.FileCategory
 import com.yfilemanager.app.core.model.FileItem
 import com.yfilemanager.app.core.model.StorageInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
@@ -35,7 +39,7 @@ class LocalFileProvider(
     override val providerId: String = "local"
     override val displayName: String = "Internal Storage"
 
-    override suspend fun listFiles(pathOrUri: String): Result<List<FileItem>> = withContext(Dispatchers.IO) {
+    override suspend fun listFiles(pathOrUri: String, includeHidden: Boolean): Result<List<FileItem>> = withContext(Dispatchers.IO) {
         try {
             val dir = File(pathOrUri)
             if (!dir.exists() || !dir.isDirectory) {
@@ -49,7 +53,13 @@ class LocalFileProvider(
 
             for (file in files) {
                 coroutineContext.ensureActive()
-                val isDir = file.isDirectory
+                if (!includeHidden && file.name.startsWith('.')) continue
+                val attributes = try {
+                    Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+                } catch (_: IOException) {
+                    null
+                }
+                val isDir = attributes?.isDirectory ?: file.isDirectory
                 val mime = if (!isDir) {
                     val ext = file.extension.lowercase()
                     if (ext.isNotEmpty()) mimeMap.getMimeTypeFromExtension(ext) else null
@@ -62,8 +72,8 @@ class LocalFileProvider(
                         id = file.absolutePath,
                         name = file.name,
                         path = file.absolutePath,
-                        size = if (isDir) 0L else file.length(),
-                        lastModified = file.lastModified(),
+                        size = if (isDir) 0L else attributes?.size() ?: file.length(),
+                        lastModified = attributes?.lastModifiedTime()?.toMillis() ?: file.lastModified(),
                         isDirectory = isDir,
                         mimeType = mime,
                         childCount = count
@@ -71,6 +81,8 @@ class LocalFileProvider(
                 )
             }
             Result.success(items)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -337,7 +349,7 @@ class LocalFileProvider(
 
             StorageInfo(totalBytes = total, freeBytes = free)
         } catch (_: Exception) {
-            StorageInfo(totalBytes = 64L * 1024 * 1024 * 1024, freeBytes = 32L * 1024 * 1024 * 1024)
+            StorageInfo(totalBytes = 0L, freeBytes = 0L)
         }
     }
 
@@ -382,63 +394,52 @@ class LocalFileProvider(
         items
     }
 
-    override suspend fun queryRecentFiles(limit: Int): List<FileItem> = withContext(Dispatchers.IO) {
-        val resolver = context.contentResolver
-        val items = mutableListOf<FileItem>()
+    override suspend fun queryRecentFiles(limit: Int, includeHidden: Boolean): List<FileItem> =
+        withContext(Dispatchers.IO) {
+            if (limit <= 0) return@withContext emptyList()
+            val root = Environment.getExternalStorageDirectory().toPath()
+            val requestContext = coroutineContext
+            val onVisit = { requestContext.ensureActive() }
+            val indexedDates = queryIndexedAdditionDates(root, onVisit)
+            val mimeTypes = MimeTypeMap.getSingleton()
 
-        val projection = arrayOf(
-            MediaStore.Files.FileColumns._ID,
-            MediaStore.Files.FileColumns.DISPLAY_NAME,
-            MediaStore.Files.FileColumns.DATA,
-            MediaStore.Files.FileColumns.SIZE,
-            MediaStore.Files.FileColumns.DATE_MODIFIED,
-            MediaStore.Files.FileColumns.MIME_TYPE
-        )
+            scanRecentFiles(root, limit, includeHidden, indexedDates, onVisit)
+                .map { item ->
+                    item.copy(mimeType = mimeTypes.getMimeTypeFromExtension(item.extension))
+                }
+        }
 
-        val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC LIMIT $limit"
+    private fun queryIndexedAdditionDates(
+        root: Path,
+        onVisit: () -> Unit
+    ): Map<String, Long> {
+        val pathColumn = MediaStore.Files.FileColumns.DATA
+        val addedColumn = MediaStore.Files.FileColumns.DATE_ADDED
+        val rootPrefix = root.toString() + File.separator
+        val results = HashMap<String, Long>()
 
         try {
-            resolver.query(
+            context.contentResolver.query(
                 MediaStore.Files.getContentUri("external"),
-                projection,
+                arrayOf(pathColumn, addedColumn),
+                "$addedColumn > 0",
                 null,
-                null,
-                sortOrder
+                null
             )?.use { cursor ->
-                val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
-                val dataCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
-                val sizeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
-                val dateCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
-                val mimeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
-
                 while (cursor.moveToNext()) {
-                    coroutineContext.ensureActive()
-                    val path = if (dataCol >= 0) cursor.getString(dataCol) else null
-                    if (path.isNullOrEmpty()) continue
-                    val file = File(path)
-                    if (!file.exists() || file.isDirectory) continue
-
-                    val name = if (nameCol >= 0) cursor.getString(nameCol) ?: file.name else file.name
-                    val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else file.length()
-                    val date = if (dateCol >= 0) cursor.getLong(dateCol) * 1000L else file.lastModified()
-                    val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
-
-                    items.add(
-                        FileItem(
-                            id = path,
-                            name = name,
-                            path = path,
-                            size = size,
-                            lastModified = date,
-                            isDirectory = false,
-                            mimeType = mime
-                        )
-                    )
+                    onVisit()
+                    val path = cursor.getString(0) ?: continue
+                    if (!path.startsWith(rootPrefix)) continue
+                    val added = cursor.getLong(1) * 1000L
+                    results[path] = maxOf(results[path] ?: 0L, added)
                 }
             }
-        } catch (_: Exception) {}
-
-        items
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: RuntimeException) {
+            // The directory scan also works when MediaStore is unavailable.
+        }
+        return results
     }
 
     private suspend fun queryMediaStore(

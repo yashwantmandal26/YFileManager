@@ -23,7 +23,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,7 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yfilemanager.app.core.designsystem.GlassCard
 import com.yfilemanager.app.core.designsystem.LocalGlassPalette
+import com.yfilemanager.app.core.designsystem.MotionTokens
 import com.yfilemanager.app.data.provider.TrashItem
+import com.yfilemanager.app.ui.components.FileRemovalDialog
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -56,6 +57,7 @@ fun TrashScreen(
 ) {
     val palette = LocalGlassPalette.current
     var showEmptyConfirm by remember { mutableStateOf(false) }
+    var itemToDelete by remember { mutableStateOf<TrashItem?>(null) }
 
     Column(
         modifier = modifier
@@ -78,7 +80,7 @@ fun TrashScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Items kept 30 days before permanent wipe",
+                    text = "Restore items or delete them permanently",
                     color = palette.textSecondary,
                     fontSize = 12.sp
                 )
@@ -133,7 +135,7 @@ fun TrashScreen(
                     GlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .animateItem(fadeInSpec = tween(180)),
+                            .animateItem(fadeInSpec = tween(MotionTokens.Enter), fadeOutSpec = tween(MotionTokens.Exit)),
                         shape = RoundedCornerShape(16.dp),
                         customSurfaceColor = palette.surfaceGlass
                     ) {
@@ -186,7 +188,7 @@ fun TrashScreen(
                                 )
                             }
 
-                            IconButton(onClick = { onDeletePermanently(item) }) {
+                            IconButton(onClick = { itemToDelete = item }) {
                                 Icon(
                                     imageVector = Icons.Rounded.Delete,
                                     contentDescription = "Delete",
@@ -200,32 +202,30 @@ fun TrashScreen(
         }
     }
 
+    itemToDelete?.let { item ->
+        FileRemovalDialog(
+            title = "Delete permanently?",
+            message = "\"${item.name}\" will be permanently deleted.",
+            action = "Delete permanently",
+            onConfirm = {
+                itemToDelete = null
+                onDeletePermanently(item)
+            },
+            onDismiss = { itemToDelete = null }
+        )
+    }
+
     if (showEmptyConfirm) {
-        AlertDialog(
-            onDismissRequest = { showEmptyConfirm = false },
-            containerColor = palette.surfaceElevated,
-            title = { Text("Empty Recycle Bin?", color = palette.textPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    text = "Permanently delete ${trashItems.size} item(s)? This cannot be undone.",
-                    color = palette.textSecondary
-                )
+        val itemCount = if (trashItems.size == 1) "1 item" else "${trashItems.size} items"
+        FileRemovalDialog(
+            title = "Empty Recycle Bin?",
+            message = "Permanently delete $itemCount from the Recycle Bin?",
+            action = "Empty Recycle Bin",
+            onConfirm = {
+                showEmptyConfirm = false
+                onEmptyTrash()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showEmptyConfirm = false
-                        onEmptyTrash()
-                    }
-                ) {
-                    Text("Empty All", color = palette.dangerColor, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEmptyConfirm = false }) {
-                    Text("Cancel", color = palette.textSecondary)
-                }
-            }
+            onDismiss = { showEmptyConfirm = false }
         )
     }
 }

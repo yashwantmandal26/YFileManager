@@ -122,7 +122,7 @@ fun YFileManagerTheme(
     }
     val targetAccentOnContainer = if (isLight) Color(0xFF3730A3) else Color(0xFFA5B4FC)
 
-    val animSpec = tween<Color>(durationMillis = 280)
+    val animSpec = tween<Color>(durationMillis = MotionTokens.Theme)
     val backgroundBase by animateColorAsState(targetBackground, animSpec, label = "ThemeBg")
     val surfaceGlass by animateColorAsState(targetSurface, animSpec, label = "ThemeSurf")
     val surfaceElevated by animateColorAsState(targetElevated, animSpec, label = "ThemeElev")

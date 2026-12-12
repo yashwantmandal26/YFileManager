@@ -19,6 +19,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -29,8 +30,11 @@ import java.util.concurrent.Executors
  */
 class WebShareServer(private val context: Context) {
 
+    private data class SelectedDownload(val file: File, val path: String)
+
     private var serverSocket: ServerSocket? = null
     private var executor: ExecutorService? = null
+    @Volatile private var selectedDownload: SelectedDownload? = null
 
     @Volatile
     var isRunning: Boolean = false
@@ -57,13 +61,22 @@ class WebShareServer(private val context: Context) {
         return "127.0.0.1"
     }
 
-    suspend fun startServer(): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun startServer(download: File? = null): Result<String> = withContext(Dispatchers.IO) {
         try {
-            if (isRunning) return@withContext Result.success("http://${getLocalIpAddress()}:$port")
+            if (download != null && (!download.isFile || !download.canRead())) {
+                return@withContext Result.failure(IllegalArgumentException("File is unavailable"))
+            }
+            val selected = download?.let { SelectedDownload(it, "/share/${UUID.randomUUID()}") }
+            val url = "http://${getLocalIpAddress()}:$port${selected?.path.orEmpty()}"
+            if (isRunning) {
+                selectedDownload = selected
+                return@withContext Result.success(url)
+            }
 
-            val pool = Executors.newCachedThreadPool()
-            executor = pool
             val sSocket = ServerSocket(port)
+            val pool = Executors.newCachedThreadPool()
+            selectedDownload = selected
+            executor = pool
             serverSocket = sSocket
             isRunning = true
 
@@ -78,10 +91,9 @@ class WebShareServer(private val context: Context) {
                 }
             }
 
-            val ip = getLocalIpAddress()
-            Result.success("http://$ip:$port")
+            Result.success(url)
         } catch (e: Exception) {
-            isRunning = false
+            stopServer()
             Result.failure(e)
         }
     }
@@ -96,6 +108,7 @@ class WebShareServer(private val context: Context) {
             executor?.shutdownNow()
         } catch (_: Exception) {}
         executor = null
+        selectedDownload = null
     }
 
     private fun handleClient(socket: Socket) {
@@ -124,6 +137,16 @@ class WebShareServer(private val context: Context) {
                 }
 
                 val output = BufferedOutputStream(client.getOutputStream(), IO_BUFFER_SIZE)
+                if (!isRunning) return
+                val selection = selectedDownload
+                if (selection != null) {
+                    if (method == "GET" && path == selection.path && selection.file.isFile) {
+                        serveFile(selection.file, headers["range"], output)
+                    } else {
+                        writeSimpleResponse(output, 404, "Not Found", "File not found")
+                    }
+                    return
+                }
 
                 when {
                     method == "GET" && (path == "/" || path == "/index.html") -> {
@@ -338,13 +361,17 @@ class WebShareServer(private val context: Context) {
             writeSimpleResponse(output, 404, "Not Found", "File not found")
             return
         }
+        serveFile(file, rangeHeader, output)
+    }
 
+    private fun serveFile(file: File, rangeHeader: String?, output: OutputStream) {
         val length = file.length()
         val ext = file.extension.lowercase()
         val mime = if (ext.isNotEmpty()) {
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
         } else "application/octet-stream"
-        val safeFilename = file.name.replace("\"", "_")
+        val safeFilename = file.name.replace(Regex("[^a-zA-Z0-9 ._-]"), "_")
+        val filenameHeader = "Content-Disposition: attachment; filename=\"$safeFilename\"; filename*=UTF-8''${encodeParam(file.name).replace("+", "%20")}\r\n"
 
         val range = parseRangeHeader(rangeHeader, length)
         if (range != null) {
@@ -355,7 +382,8 @@ class WebShareServer(private val context: Context) {
                 append("Content-Type: $mime\r\n")
                 append("Accept-Ranges: bytes\r\n")
                 append("Content-Range: bytes $start-$end/$length\r\n")
-                append("Content-Disposition: attachment; filename=\"$safeFilename\"\r\n")
+                append(filenameHeader)
+                append("Cache-Control: no-store\r\n")
                 append("Content-Length: $contentLength\r\n")
                 append("Connection: close\r\n\r\n")
             }
@@ -377,7 +405,8 @@ class WebShareServer(private val context: Context) {
                 append("HTTP/1.1 200 OK\r\n")
                 append("Content-Type: $mime\r\n")
                 append("Accept-Ranges: bytes\r\n")
-                append("Content-Disposition: attachment; filename=\"$safeFilename\"\r\n")
+                append(filenameHeader)
+                append("Cache-Control: no-store\r\n")
                 append("Content-Length: $length\r\n")
                 append("Connection: close\r\n\r\n")
             }

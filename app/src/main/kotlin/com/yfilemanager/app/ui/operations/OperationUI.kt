@@ -1,12 +1,9 @@
 package com.yfilemanager.app.ui.operations
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.yfilemanager.app.core.designsystem.GlassCard
 import com.yfilemanager.app.core.designsystem.GlassTokens
 import com.yfilemanager.app.core.designsystem.LocalGlassPalette
+import com.yfilemanager.app.core.designsystem.MotionTokens
 import com.yfilemanager.app.data.provider.OperationState
 
 @Composable
@@ -54,16 +52,19 @@ fun OperationProgressBanner(
 ) {
     val palette = LocalGlassPalette.current
 
-    AnimatedVisibility(
-        visible = state != null,
-        enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
-        modifier = modifier.statusBarsPadding()
-    ) {
-        state?.let { op ->
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it != null },
+        transitionSpec = {
+            (MotionTokens.panelEnter(fromTop = true) togetherWith MotionTokens.panelExit(toTop = true)).using(null)
+        },
+        modifier = modifier.statusBarsPadding(),
+        label = "File operation banner"
+    ) { displayedOperation ->
+        displayedOperation?.let { op ->
             val smoothProgress by animateFloatAsState(
                 targetValue = op.progress.coerceIn(0f, 1f),
-                animationSpec = spring(stiffness = 300f),
+                animationSpec = tween(MotionTokens.Progress),
                 label = "OpSmoothProgress"
             )
 
@@ -103,7 +104,7 @@ fun OperationProgressBanner(
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
-                            IconButton(onClick = onCancel, modifier = Modifier.size(28.dp)) {
+                            IconButton(onClick = onCancel, enabled = state != null) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "Cancel",
@@ -161,13 +162,14 @@ fun UndoSnackbar(
 ) {
     val palette = LocalGlassPalette.current
 
-    AnimatedVisibility(
-        visible = message != null,
-        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
-        modifier = modifier
-    ) {
-        message?.let {
+    AnimatedContent(
+        targetState = message,
+        contentKey = { it != null },
+        transitionSpec = { (MotionTokens.panelEnter() togetherWith MotionTokens.panelExit()).using(null) },
+        modifier = modifier,
+        label = "Undo message"
+    ) { displayedMessage ->
+        displayedMessage?.let {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -205,7 +207,7 @@ fun UndoSnackbar(
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onUndo() }
+                                    .clickable(enabled = message == displayedMessage, onClick = onUndo)
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                             Text(
@@ -215,7 +217,7 @@ fun UndoSnackbar(
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onDismiss() }
+                                    .clickable(enabled = message == displayedMessage, onClick = onDismiss)
                                     .padding(horizontal = 6.dp, vertical = 4.dp)
                             )
                         }

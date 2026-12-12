@@ -237,11 +237,13 @@ class StorageCleanerEngine(private val context: Context? = null) {
                 extraBuckets = buildList {
                     if (similarImageGroups.isNotEmpty()) {
                         val simFiles = similarImageGroups.flatMap { it.files }
+                        val groupCount = similarImageGroups.size
+                        val groupLabel = if (groupCount == 1) "group" else "groups"
                         add(
                             CleanupBucket(
                                 id = "IMAGES_similar",
-                                title = "Similar & Burst Images",
-                                subtitle = "${similarImageGroups.size} visual group(s) • Review manually",
+                                title = "Similar Images",
+                                subtitle = "$groupCount $groupLabel • Review matches",
                                 totalSize = simFiles.sumOf { it.size },
                                 items = simFiles,
                                 defaultSelected = false,
@@ -665,11 +667,12 @@ class StorageCleanerEngine(private val context: Context? = null) {
             if (catDuplicates.isNotEmpty()) {
                 val dupFiles = catDuplicates.flatMap { it.files }
                 val wasted = catDuplicates.sumOf { (it.files.size - 1) * it.size }
+                val groupLabel = if (catDuplicates.size == 1) "group" else "groups"
                 buckets.add(
                     CleanupBucket(
                         id = "${category.name}_duplicates",
                         title = "Duplicate ${category.title}",
-                        subtitle = "${catDuplicates.size} identical group(s)",
+                        subtitle = "${catDuplicates.size} identical $groupLabel",
                         totalSize = wasted,
                         items = dupFiles,
                         defaultSelected = true,

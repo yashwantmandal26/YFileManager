@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
@@ -46,6 +47,7 @@ import com.yfilemanager.app.core.designsystem.GlassCard
 import com.yfilemanager.app.core.designsystem.GlassThemeMode
 import com.yfilemanager.app.core.designsystem.GlassTokens
 import com.yfilemanager.app.core.designsystem.LocalGlassPalette
+import com.yfilemanager.app.core.designsystem.MotionTokens
 import com.yfilemanager.app.core.model.StorageInfo
 
 @Composable
@@ -61,6 +63,7 @@ fun SettingsScreen(
     onToggleFoldersFirst: () -> Unit,
     onOpenWebShare: () -> Unit,
     onOpenCleaner: () -> Unit,
+    onCheckForUpdates: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalGlassPalette.current
@@ -175,12 +178,12 @@ fun SettingsScreen(
                             val selected = mode == themeMode
                             val chipBg by animateColorAsState(
                                 targetValue = if (selected) palette.accentGlow else palette.surfaceElevated,
-                                animationSpec = tween(200),
+                                animationSpec = tween(MotionTokens.Feedback),
                                 label = "ThemeChipBg"
                             )
                             val chipBorder by animateColorAsState(
                                 targetValue = if (selected) palette.accentGlow else palette.borderColor,
-                                animationSpec = tween(200),
+                                animationSpec = tween(MotionTokens.Feedback),
                                 label = "ThemeChipBorder"
                             )
 
@@ -291,6 +294,16 @@ fun SettingsScreen(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 6.dp, top = 4.dp)
+            )
+        }
+
+        item(key = "app_updates") {
+            SettingsActionCard(
+                title = "Check for updates",
+                subtitle = "Installed version ${BuildConfig.VERSION_NAME}",
+                icon = Icons.Rounded.Refresh,
+                accentColor = palette.accentGlow,
+                onClick = onCheckForUpdates
             )
         }
 

@@ -1,71 +1,70 @@
 package com.yfilemanager.app
 
+import com.yfilemanager.app.data.share.ShareSaveEngine
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
 
 class ShareSaveEngineTest {
+    @get:Rule val temporary = TemporaryFolder()
 
     @Test
-    fun testCategoryFolderMapping() {
-        val imageExtensions = listOf("jpg", "jpeg", "png", "webp", "gif", "heic")
-        for (ext in imageExtensions) {
-            val folder = getFolderForExtension(ext, null)
-            assertEquals("Images", folder)
-        }
-
-        val videoExtensions = listOf("mp4", "mkv", "webm", "avi", "mov")
-        for (ext in videoExtensions) {
-            val folder = getFolderForExtension(ext, null)
-            assertEquals("Videos", folder)
-        }
-
-        val audioExtensions = listOf("mp3", "wav", "flac", "m4a", "aac")
-        for (ext in audioExtensions) {
-            val folder = getFolderForExtension(ext, null)
-            assertEquals("Audio", folder)
-        }
-
-        val apkExtensions = listOf("apk", "xapk", "apks", "apkm")
-        for (ext in apkExtensions) {
-            val folder = getFolderForExtension(ext, null)
-            assertEquals("APKs", folder)
-        }
-
-        val docExtensions = listOf("pdf", "docx", "txt", "xlsx", "csv")
-        for (ext in docExtensions) {
-            val folder = getFolderForExtension(ext, null)
-            assertEquals("Documents", folder)
-        }
-
-        val archiveExtensions = listOf("zip", "7z", "rar", "tar")
-        for (ext in archiveExtensions) {
-            val folder = getFolderForExtension(ext, null)
-            assertEquals("Archives", folder)
+    fun savesMixedBinaryFilesWithoutChangingTheirNamesOrBytes() {
+        val downloads = temporary.newFolder("Download")
+        val shared = ShareSaveEngine.sharedDownloadsFolder(downloads)
+        assertEquals(File(downloads, "Shared with YFileManager"), shared)
+        val destination = File(shared, "Files by Google")
+        val attachments = mapOf(
+            "Document.pdf" to "%PDF-1.7\n".toByteArray(),
+            "Photo.webp" to "RIFF\u0000\u0000\u0000\u0000WEBP".toByteArray(),
+            "original-data" to byteArrayOf(0, -1, 40, 2)
+        )
+        attachments.forEach { (name, bytes) ->
+            val file = bytes.inputStream().use { ShareSaveEngine.copySharedContent(destination, name, it) {} }
+            assertEquals(File(destination, name), file)
+            assertArrayEquals(bytes, file.readBytes())
         }
     }
 
     @Test
-    fun testMimeTypeCategoryFolderMapping() {
-        assertEquals("Images", getFolderForExtension("bin", "image/jpeg"))
-        assertEquals("Videos", getFolderForExtension("bin", "video/mp4"))
-        assertEquals("Audio", getFolderForExtension("bin", "audio/mpeg"))
-        assertEquals("APKs", getFolderForExtension("bin", "application/vnd.android.package-archive"))
-        assertEquals("Documents", getFolderForExtension("bin", "application/pdf"))
+    fun sharesWithDuplicateNamesKeepBothFiles() {
+        val destination = temporary.newFolder("WhatsApp")
+        val first = "first".byteInputStream().use {
+            ShareSaveEngine.copySharedContent(destination, "Photo.jpg", it) {}
+        }
+        val second = "second".byteInputStream().use {
+            ShareSaveEngine.copySharedContent(destination, "Photo.jpg", it) {}
+        }
+        assertEquals("Photo.jpg", first.name)
+        assertEquals("Photo_2.jpg", second.name)
+        assertEquals("first", first.readText())
+        assertEquals("second", second.readText())
     }
 
-    private fun getFolderForExtension(ext: String, mimeType: String?): String {
-        val mime = mimeType?.lowercase() ?: ""
-        val lowerExt = ext.lowercase()
-
-        return when {
-            mime.startsWith("image/") || lowerExt in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "svg", "dng") -> "Images"
-            mime.startsWith("video/") || lowerExt in setOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "flv", "ts", "m4v") -> "Videos"
-            mime.startsWith("audio/") || lowerExt in setOf("mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma", "amr") -> "Audio"
-            mime == "application/vnd.android.package-archive" || lowerExt in setOf("apk", "xapk", "apks", "apkm") -> "APKs"
-            mime.startsWith("text/") || mime == "application/pdf" || lowerExt in setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "json", "xml") -> "Documents"
-            lowerExt in setOf("zip", "7z", "rar", "tar", "gz", "bz2", "xz") -> "Archives"
-            else -> "Others"
+    @Test
+    fun interruptedCopyLeavesNoPartialFile() {
+        val destination = temporary.newFolder("Gallery")
+        val stream = object : InputStream() {
+            override fun read(): Int = throw IOException("Share expired")
         }
+        val result = runCatching { ShareSaveEngine.copySharedContent(destination, "Photo.jpg", stream) {} }
+        assertTrue(result.isFailure)
+        assertTrue(destination.list().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun ignoresPlatformSendersAndSanitizesFolderNames() {
+        assertEquals(
+            "com.whatsapp",
+            ShareSaveEngine.firstSourcePackage("android", "com.android.systemui", "com.whatsapp")
+        )
+        assertEquals("Shared file.bin", ShareSaveEngine.safeShareName("..", "Shared file.bin"))
+        assertEquals("Gallery_Photos", ShareSaveEngine.safeShareName("Gallery/Photos", "Unknown app"))
     }
 }

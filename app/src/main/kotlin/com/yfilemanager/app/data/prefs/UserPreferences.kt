@@ -49,6 +49,33 @@ class UserPreferences(context: Context) {
             .apply()
     }
 
+    fun getFileOpener(path: String): String? = prefs.getString(KEY_FILE_OPENER_PREFIX + path, null)
+
+    fun setFileOpener(path: String, opener: String?) {
+        synchronized(prefs) {
+            prefs.edit().putString(KEY_FILE_OPENER_PREFIX + path, opener).apply()
+        }
+    }
+
+    fun moveFileOpeners(oldPath: String, newPath: String, isDirectory: Boolean) {
+        if (oldPath == newPath) return
+        synchronized(prefs) {
+            val oldKey = KEY_FILE_OPENER_PREFIX + oldPath
+            val newKey = KEY_FILE_OPENER_PREFIX + newPath
+            if (isDirectory) {
+                val editor = prefs.edit()
+                prefs.all.forEach { (key, value) ->
+                    if (key.startsWith("$oldKey/") && value is String) {
+                        editor.remove(key).putString(newKey + key.removePrefix(oldKey), value)
+                    }
+                }
+                editor.apply()
+            } else {
+                prefs.edit().remove(oldKey).putString(newKey, prefs.getString(oldKey, null)).apply()
+            }
+        }
+    }
+
     companion object {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_GRID_VIEW = "grid_view"
@@ -56,5 +83,6 @@ class UserPreferences(context: Context) {
         private const val KEY_SORT_FIELD = "sort_field"
         private const val KEY_SORT_DIRECTION = "sort_direction"
         private const val KEY_SORT_FOLDERS_FIRST = "sort_folders_first"
+        private const val KEY_FILE_OPENER_PREFIX = "file_opener:"
     }
 }

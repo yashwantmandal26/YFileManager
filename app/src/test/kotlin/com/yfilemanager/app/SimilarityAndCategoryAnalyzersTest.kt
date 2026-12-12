@@ -6,6 +6,7 @@ import com.yfilemanager.app.data.cleaner.CategoryAnalyzers
 import com.yfilemanager.app.data.cleaner.ExifMetadataAdapter
 import com.yfilemanager.app.data.cleaner.ImageCompressionEngine
 import com.yfilemanager.app.data.cleaner.ImageSimilarityEngine
+import com.yfilemanager.app.data.cleaner.ImageSimilarityEngine.Companion.PREVIEW_SIDE
 import com.yfilemanager.app.data.cleaner.PreservedExifMetadata
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -40,6 +41,7 @@ class SimilarityAndCategoryAnalyzersTest {
         val f2 = FileItem(id = "2", name = "shot2.jpg", path = "/shot2.jpg", size = 1_500_000L, lastModified = 2000L)
         val f3Wide = FileItem(id = "3", name = "pano.jpg", path = "/pano.jpg", size = 2_000_000L, lastModified = 3000L)
 
+        val preview = IntArray(PREVIEW_SIDE * PREVIEW_SIDE)
         val groups = ImageSimilarityEngine.clusterSignatures(
             signatures = listOf(
                 ImageSimilarityEngine.ImageWithSignature(f1, CachedImageSignature(hashA, 4000, 3000)),
@@ -48,11 +50,48 @@ class SimilarityAndCategoryAnalyzersTest {
                 ImageSimilarityEngine.ImageWithSignature(f3Wide, CachedImageSignature(hashB, 4000, 1000))
             ),
             maxHammingDistance = 6
-        )
+        ) { preview }
 
         assertEquals(1, groups.size)
         assertEquals(2, groups.first().files.size)
         assertEquals("/shot1.jpg", groups.first().suggestedKeepPath)
+    }
+
+    @Test
+    fun rejectsSameHashWhenTheContentInsideSharedBordersChanges() {
+        val original = grayPanel(80)
+        val nearCopy = grayPanel(83)
+        val differentContent = grayPanel(160)
+        val previews = mapOf("original" to original, "copy" to nearCopy, "different" to differentContent)
+        val groups = ImageSimilarityEngine.clusterSignatures(
+            listOf("original", "copy", "different", "unreadable").map(::sameHashImage),
+            maxHammingDistance = 10
+        ) { previews[it.id] }
+
+        assertEquals(listOf("original", "copy"), groups.single().files.map { it.id })
+    }
+
+    @Test
+    fun eachGroupMemberMustMatchEveryOtherMember() {
+        val previews = mapOf("middle" to grayPanel(80), "dark" to grayPanel(57), "light" to grayPanel(103))
+        val groups = ImageSimilarityEngine.clusterSignatures(
+            listOf("middle", "dark", "light").map(::sameHashImage),
+            maxHammingDistance = 10
+        ) { previews[it.id] }
+
+        assertEquals(listOf("middle", "dark"), groups.single().files.map { it.id })
+    }
+
+    private fun grayPanel(shade: Int): IntArray = IntArray(PREVIEW_SIDE * PREVIEW_SIDE) { index ->
+        val x = index % PREVIEW_SIDE
+        val y = index / PREVIEW_SIDE
+        val value = if (x in 24..31 && y in 24..31) shade else 0
+        0xFF000000.toInt() or (value * 0x010101)
+    }
+
+    private fun sameHashImage(id: String): ImageSimilarityEngine.ImageWithSignature {
+        val item = FileItem(id = id, name = "$id.jpg", path = "/$id.jpg")
+        return ImageSimilarityEngine.ImageWithSignature(item, CachedImageSignature(0, 1080, 2400))
     }
 
     @Test

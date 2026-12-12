@@ -19,7 +19,8 @@ data class FileItem(
     val isDirectory: Boolean = false,
     val mimeType: String? = null,
     val childCount: Int? = null,
-    val isHidden: Boolean = name.startsWith(".")
+    val isHidden: Boolean = name.startsWith("."),
+    val dateAdded: Long = 0L
 ) {
     val extension: String
         get() = if (isDirectory) "" else name.substringAfterLast('.', "").lowercase()

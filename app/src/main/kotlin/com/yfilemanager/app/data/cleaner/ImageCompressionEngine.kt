@@ -470,7 +470,16 @@ class ImageCompressionEngine(
 
     private fun inspectJpegFile(file: File): JpegInspection {
         return try {
-            val bytes = FileInputStream(file).use { it.readNBytes(MAX_HEADER_INSPECT_BYTES) }
+            val bytes = FileInputStream(file).use { input ->
+                val header = ByteArray(minOf(input.channel.size(), MAX_HEADER_INSPECT_BYTES.toLong()).toInt())
+                var length = 0
+                while (length < header.size) {
+                    val count = input.read(header, length, header.size - length)
+                    if (count < 0) break
+                    length += count
+                }
+                if (length == header.size) header else header.copyOf(length)
+            }
             if (bytes.size < 4 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) {
                 return JpegInspection(errorReason = "Malformed or unreadable JPEG")
             }

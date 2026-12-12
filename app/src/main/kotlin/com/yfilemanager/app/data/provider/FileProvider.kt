@@ -12,7 +12,7 @@ interface FileProvider {
     val providerId: String
     val displayName: String
 
-    suspend fun listFiles(pathOrUri: String): Result<List<FileItem>>
+    suspend fun listFiles(pathOrUri: String, includeHidden: Boolean = true): Result<List<FileItem>>
     suspend fun copy(source: FileItem, targetDirectory: String, onProgress: (Float) -> Unit): Result<FileItem>
     suspend fun move(source: FileItem, targetDirectory: String, onProgress: (Float) -> Unit): Result<FileItem>
     suspend fun delete(item: FileItem): Result<Unit>
@@ -20,5 +20,5 @@ interface FileProvider {
     suspend fun createFolder(parentPath: String, name: String): Result<FileItem>
     suspend fun getStorageInfo(): StorageInfo
     suspend fun queryCategory(category: FileCategory): List<FileItem>
-    suspend fun queryRecentFiles(limit: Int = 20): List<FileItem>
+    suspend fun queryRecentFiles(limit: Int = 60, includeHidden: Boolean = false): List<FileItem>
 }

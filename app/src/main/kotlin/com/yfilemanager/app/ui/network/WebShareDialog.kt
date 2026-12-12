@@ -4,6 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,11 +43,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yfilemanager.app.core.designsystem.GlassCard
 import com.yfilemanager.app.core.designsystem.LocalGlassPalette
+import com.yfilemanager.app.core.designsystem.MotionTokens
 
 @Composable
 fun WebShareDialog(
     isRunning: Boolean,
     serverUrl: String?,
+    fileName: String?,
+    isPreparing: Boolean,
     onToggleServer: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -84,20 +92,28 @@ fun WebShareDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = if (isRunning) {
-                        "Open this web address in any browser on your PC or Mac on the same Wi-Fi to browse, download, and upload files:"
-                    } else {
-                        "Start the local server to wirelessly browse and transfer files between your PC and Android phone."
-                    },
-                    color = palette.textSecondary,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center
-                )
+                val status = when {
+                    isPreparing -> "Preparing PC share…"
+                    fileName != null -> "Open this link on a PC on the same Wi-Fi to download $fileName."
+                    isRunning -> "Open this address on a PC on the same Wi-Fi to browse, download, and upload files."
+                    else -> "Start the Wi-Fi server to transfer files between this phone and your PC."
+                }
+                AnimatedContent(
+                    targetState = status,
+                    transitionSpec = { fadeIn(tween(MotionTokens.Enter)) togetherWith fadeOut(tween(MotionTokens.Exit)) },
+                    label = "PC share status"
+                ) { displayedStatus ->
+                    Text(
+                        text = displayedStatus,
+                        color = palette.textSecondary,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                if (isRunning && serverUrl != null) {
+                if (!isPreparing && isRunning && serverUrl != null) {
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -112,6 +128,7 @@ fun WebShareDialog(
                         ) {
                             Text(
                                 text = serverUrl,
+                                modifier = Modifier.weight(1f),
                                 color = palette.accentGlow,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
@@ -138,6 +155,7 @@ fun WebShareDialog(
 
                 Button(
                     onClick = onToggleServer,
+                    enabled = !isPreparing,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),

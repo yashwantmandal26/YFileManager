@@ -1,307 +1,397 @@
 package com.yfilemanager.app.ui.home
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Splitscreen
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import com.yfilemanager.app.core.designsystem.GlassCard
-import com.yfilemanager.app.core.designsystem.GlassTokens
 import com.yfilemanager.app.core.designsystem.LocalGlassPalette
+import com.yfilemanager.app.core.designsystem.MotionTokens
 import com.yfilemanager.app.core.model.FileCategory
 import com.yfilemanager.app.core.model.FileItem
 import com.yfilemanager.app.core.model.StorageInfo
-import java.io.File
+import com.yfilemanager.app.ui.components.FileThumbnail
+import com.yfilemanager.app.ui.components.AnimatedSelectionPanel
+import com.yfilemanager.app.ui.components.SelectionAction
+import com.yfilemanager.app.ui.components.SelectionActionsPanel
+import com.yfilemanager.app.ui.operations.RenameDialog
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     storageInfo: StorageInfo,
-    recentFiles: List<FileItem>,
+    recentFiles: List<FileItem>?,
     onCategoryClick: (FileCategory) -> Unit,
     onFileClick: (FileItem) -> Unit,
+    onOpenWith: (FileItem) -> Unit,
+    onRenameFile: (FileItem, String) -> Unit,
+    onShareFiles: (Set<FileItem>) -> Unit,
+    onShareWithPc: (Set<FileItem>) -> Unit,
+    onTrashFiles: (Set<FileItem>, onConfirmed: () -> Unit) -> Unit,
     onSearchClick: () -> Unit,
+    onStorageClick: () -> Unit,
+    onSplitClick: () -> Unit,
     onCleanClick: () -> Unit,
+    onTrashClick: () -> Unit,
+    isActive: Boolean,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalGlassPalette.current
-    val context = LocalContext.current
+    var selectedFiles by remember { mutableStateOf(emptySet<FileItem>()) }
+    var recentFileToRename by remember { mutableStateOf<FileItem?>(null) }
+    val visibleRecents = recentFiles?.take(12).orEmpty()
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // App Header
-        item(key = "header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
+    fun toggleSelection(file: FileItem) {
+        selectedFiles = if (file in selectedFiles) selectedFiles - file else selectedFiles + file
+    }
+
+    BackHandler(isActive && selectedFiles.isNotEmpty()) { selectedFiles = emptySet() }
+
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().statusBarsPadding(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = if (selectedFiles.isEmpty()) 120.dp else 264.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item(key = "header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
                         text = "YFileManager",
                         color = palette.textPrimary,
                         fontSize = 28.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.5).sp
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.7).sp
                     )
-                    Text(
-                        text = "Modern 3D Storage Engine",
-                        color = palette.textSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    IconButton(onClick = onSplitClick) {
+                        Icon(Icons.Rounded.Splitscreen, "Open split view", tint = palette.accentGlow)
+                    }
                 }
-
-                IconButton(
+            }
+            item(key = "search") {
+                Surface(
                     onClick = onSearchClick,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(palette.surfaceElevated)
+                    shape = RoundedCornerShape(16.dp),
+                    color = palette.surfaceElevated
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search",
-                        tint = palette.textPrimary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.textSecondary)
+                        Text("Search files", color = palette.textSecondary, fontSize = 15.sp)
+                    }
+                }
+            }
+            item(key = "categories") {
+                CategoryGrid(onCategoryClick = onCategoryClick)
+            }
+            item(key = "recent") {
+                RecentFilesCard(
+                    files = recentFiles,
+                    onViewAll = { onCategoryClick(FileCategory.RECENT) },
+                    selectedFiles = selectedFiles,
+                    onFileClick = { if (selectedFiles.isEmpty()) onFileClick(it) else toggleSelection(it) },
+                    onFileLongClick = ::toggleSelection
+                )
+            }
+            item(key = "storage") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeSectionTitle("Storage")
+                    Surface(
+                        onClick = onStorageClick,
+                        shape = RoundedCornerShape(20.dp),
+                        color = palette.surfaceGlass
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, tint = palette.accentGlow)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Internal storage", color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                                    if (storageInfo.totalBytes > 0) {
+                                        Text(
+                                            "${storageInfo.formattedUsed} of ${storageInfo.formattedTotal} used",
+                                            color = palette.textSecondary,
+                                            fontSize = 13.sp
+                                        )
+                                    }
+                                }
+                                HomeChevron()
+                            }
+                            if (storageInfo.totalBytes > 0) {
+                                LinearProgressIndicator(
+                                    progress = { storageInfo.usedPercentage },
+                                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                                    color = palette.accentGlow,
+                                    trackColor = palette.surfaceElevated,
+                                    gapSize = 0.dp,
+                                    drawStopIndicator = {}
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "utilities") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeSectionTitle("Utilities")
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            .background(palette.surfaceGlass)
+                    ) {
+                        HomeShortcut("Manage storage", Icons.Rounded.Storage, onCleanClick)
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = palette.borderColor)
+                        HomeShortcut("Recycle bin", Icons.Rounded.DeleteOutline, onTrashClick)
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = palette.borderColor)
+                        HomeShortcut("Archives", FileCategory.ARCHIVES.icon) { onCategoryClick(FileCategory.ARCHIVES) }
+                    }
                 }
             }
         }
-
-        // 3D Solid Storage Dashboard
-        item(key = "storage_orb") {
-            StorageOrb(storageInfo = storageInfo)
+        AnimatedSelectionPanel(
+            selection = selectedFiles,
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .navigationBarsPadding().padding(bottom = 86.dp, start = 14.dp, end = 14.dp)
+                .widthIn(max = 680.dp)
+        ) { selection ->
+            val single = selection.singleOrNull()
+            val actions = buildList {
+                if (single != null) {
+                    add(SelectionAction("Open with", Icons.AutoMirrored.Rounded.OpenInNew) {
+                        selectedFiles = emptySet()
+                        onOpenWith(single)
+                    })
+                }
+                add(SelectionAction("Share", Icons.Rounded.Share) { onShareFiles(selection) })
+                add(SelectionAction("Share with PC", Icons.Rounded.Computer) { onShareWithPc(selection) })
+                if (single != null) {
+                    add(SelectionAction("Rename", Icons.Rounded.Edit) { recentFileToRename = single })
+                }
+                add(SelectionAction("Recycle Bin", Icons.Rounded.DeleteOutline, destructive = true) {
+                    onTrashFiles(selection) { selectedFiles = emptySet() }
+                })
+            }
+            SelectionActionsPanel(
+                title = single?.name ?: "${selection.size} selected",
+                actions = actions,
+                onSelectAll = if (visibleRecents.any { it !in selectedFiles }) {
+                    { selectedFiles = selectedFiles + visibleRecents }
+                } else null,
+                onClear = { selectedFiles = emptySet() },
+                enabled = selectedFiles.isNotEmpty()
+            )
         }
+    }
 
-        // Quick Clean Suggestion Card
-        item(key = "smart_clean") {
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(GlassTokens.RadiusCard),
-                enableTilt = true,
-                onClick = onCleanClick
+    recentFileToRename?.let { file ->
+        RenameDialog(
+            initialName = file.name,
+            onDismiss = { recentFileToRename = null },
+            onConfirm = { name ->
+                recentFileToRename = null
+                selectedFiles = emptySet()
+                onRenameFile(file, name)
+            }
+        )
+    }
+}
+
+@Composable
+private fun RecentFilesCard(
+    files: List<FileItem>?,
+    onViewAll: () -> Unit,
+    selectedFiles: Set<FileItem>,
+    onFileClick: (FileItem) -> Unit,
+    onFileLongClick: (FileItem) -> Unit
+) {
+    val palette = LocalGlassPalette.current
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(palette.surfaceGlass).padding(bottom = 14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Recently added",
+                modifier = Modifier.weight(1f),
+                color = palette.textPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp
+            )
+            TextButton(onClick = onViewAll, enabled = !files.isNullOrEmpty()) {
+                Text("View all")
+            }
+        }
+        when {
+            files == null -> CircularProgressIndicator(
+                modifier = Modifier.padding(start = 16.dp, top = 4.dp).size(22.dp),
+                color = palette.accentGlow,
+                strokeWidth = 2.dp
+            )
+            files.isEmpty() -> Text(
+                "New files will show up here",
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = palette.textSecondary,
+                fontSize = 13.sp
+            )
+            else -> LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.weight(1f)
+                items(files.take(12), key = { it.path }) { file ->
+                    val isSelected = file in selectedFiles
+                    val selectionBorder by animateColorAsState(
+                        if (isSelected) palette.accentGlow else Color.Transparent,
+                        tween(MotionTokens.Feedback),
+                        label = "Recent file selection"
+                    )
+                    Column(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(MotionTokens.Enter), fadeOutSpec = tween(MotionTokens.Exit)
+                        ).width(84.dp).clip(RoundedCornerShape(12.dp))
+                            .semantics { selected = isSelected }
+                            .combinedClickable(
+                                role = Role.Button,
+                                onLongClickLabel = "File actions",
+                                onClick = { onFileClick(file) },
+                                onLongClick = { onFileLongClick(file) }
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.accentContainer),
+                            modifier = Modifier.fillMaxWidth().height(60.dp)
+                                .border(2.dp, selectionBorder, RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(12.dp)).background(palette.surfaceElevated),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = palette.accentOnContainer,
-                                modifier = Modifier.size(24.dp)
-                            )
+                            FileThumbnail(file, targetSizePx = 240, iconSizeDp = 27)
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = isSelected,
+                                enter = fadeIn(tween(MotionTokens.Feedback)),
+                                exit = fadeOut(tween(MotionTokens.Feedback)),
+                                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.CheckCircle, null, tint = palette.accentGlow,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
-
-                        Column {
-                            Text(
-                                text = "Smart Storage Clean",
-                                color = palette.textPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Clean WhatsApp junk & duplicate files",
-                                color = palette.textSecondary,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(palette.accentGlow)
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                    ) {
                         Text(
-                            text = "Clean",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            file.name,
+                            color = palette.textPrimary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
         }
-
-        // Categories Header & 3D Solid Grid
-        item(key = "categories") {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Categories",
-                    color = palette.textPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-                )
-                CategoryGrid(onCategoryClick = onCategoryClick)
-            }
-        }
-
-        // Recent Files Section
-        if (recentFiles.isNotEmpty()) {
-            item(key = "recent_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Recent Files",
-                        color = palette.textPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "See All",
-                        color = palette.accentGlow,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onCategoryClick(FileCategory.RECENT) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            items(
-                items = recentFiles,
-                key = { it.path },
-                contentType = { it.category.name }
-            ) { file ->
-                GlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .animateItem(fadeInSpec = tween(140)),
-                    shape = RoundedCornerShape(14.dp),
-                    enablePressScale = false,
-                    elevation = 0.dp,
-                    onClick = { onFileClick(file) }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.surfaceElevated),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (file.category == FileCategory.IMAGES && !file.isDirectory) {
-                                val request = remember(file.path, file.lastModified) {
-                                    ImageRequest.Builder(context)
-                                        .data(File(file.path))
-                                        .size(144)
-                                        .memoryCacheKey("${file.path}_${file.lastModified}_144")
-                                        .diskCacheKey("${file.path}_${file.lastModified}")
-                                        .crossfade(true)
-                                        .build()
-                                }
-                                AsyncImage(
-                                    model = request,
-                                    contentDescription = file.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = if (file.isDirectory) Icons.Rounded.Folder else file.category.icon,
-                                    contentDescription = null,
-                                    tint = file.category.accentColor
-                                )
-                            }
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = file.name,
-                                color = palette.textPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "${file.formattedSize} • ${file.formattedDate}",
-                                color = palette.textSecondary,
-                                fontSize = 12.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
+}
+
+@Composable
+private fun HomeSectionTitle(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(start = 3.dp),
+        color = LocalGlassPalette.current.textSecondary,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp
+    )
+}
+
+@Composable
+private fun HomeShortcut(title: String, icon: ImageVector, onClick: () -> Unit) {
+    val palette = LocalGlassPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = palette.accentGlow)
+        Text(title, modifier = Modifier.weight(1f), color = palette.textPrimary, fontWeight = FontWeight.Medium)
+        HomeChevron()
+    }
+}
+
+@Composable
+private fun HomeChevron() {
+    Icon(
+        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+        contentDescription = null,
+        tint = LocalGlassPalette.current.textSecondary
+    )
 }

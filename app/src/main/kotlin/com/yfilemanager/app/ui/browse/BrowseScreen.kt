@@ -7,7 +7,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -15,8 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,6 +47,7 @@ import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -60,8 +58,8 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Wifi
@@ -83,12 +81,16 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -101,6 +103,8 @@ import androidx.compose.ui.unit.sp
 import com.yfilemanager.app.core.designsystem.GlassCard
 import com.yfilemanager.app.core.designsystem.GlassTokens
 import com.yfilemanager.app.core.designsystem.LocalGlassPalette
+import com.yfilemanager.app.core.designsystem.MotionTokens
+import com.yfilemanager.app.core.model.FileCategory
 import com.yfilemanager.app.core.model.FileItem
 import com.yfilemanager.app.core.model.SortDirection
 import com.yfilemanager.app.core.model.SortField
@@ -112,10 +116,16 @@ import com.yfilemanager.app.data.provider.FileChecksums
 import com.yfilemanager.app.ui.BrowseMode
 import com.yfilemanager.app.ui.ClipboardMode
 import com.yfilemanager.app.ui.ClipboardState
+import com.yfilemanager.app.ui.components.FileRemovalDialog
+import com.yfilemanager.app.ui.components.AnimatedSelectionPanel
+import com.yfilemanager.app.ui.components.SelectionAction
+import com.yfilemanager.app.ui.components.SelectionActionsPanel
 import com.yfilemanager.app.ui.operations.BatchRenameDialog
 import com.yfilemanager.app.ui.operations.NewFolderDialog
 import com.yfilemanager.app.ui.operations.RenameDialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,21 +139,24 @@ fun BrowseScreen(
     isGridView: Boolean,
     onToggleGridView: () -> Unit,
     sortOption: SortOption,
+    secondarySortOption: SortOption = sortOption,
     onSelectSortField: (SortField) -> Unit,
     onToggleFoldersFirst: () -> Unit,
     onNavigateToPath: (String) -> Unit,
     onFileClick: (FileItem) -> Unit,
+    onOpenWith: (FileItem) -> Unit,
     onStageClipboard: (Set<FileItem>, ClipboardMode) -> Unit,
     clipboard: ClipboardState?,
     onPasteClipboard: (File, ConflictResolution) -> Unit,
     onClearClipboard: () -> Unit,
-    onDeleteSelected: (Set<FileItem>) -> Unit,
+    onDeleteSelected: (Set<FileItem>, onConfirmed: () -> Unit) -> Unit,
     onRenameItem: (FileItem, String) -> Unit,
     onBatchRename: (Map<FileItem, String>) -> Unit = {},
     onCompressSelected: (List<FileItem>) -> Unit = {},
     onOpenWebShare: () -> Unit = {},
     onCreateFolder: (String) -> Unit,
     onShareItems: (Set<FileItem>) -> Unit,
+    onShareWithPc: (Set<FileItem>) -> Unit,
     // Deep Search
     deepSearchResults: List<FileItem>? = null,
     isSearchingDeep: Boolean = false,
@@ -169,31 +182,40 @@ fun BrowseScreen(
     onClearChecksums: () -> Unit = {},
     initialSearchActive: Boolean = false,
     onConsumeInitialSearch: () -> Unit = {},
+    isActive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalGlassPalette.current
     val context = LocalContext.current
 
     var selectedItems by remember { mutableStateOf(setOf<FileItem>()) }
+    var selectionFromSecondary by remember { mutableStateOf(false) }
+    var pendingTransfer by remember { mutableStateOf<SplitTransfer?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showPasteOptions by remember { mutableStateOf(false) }
+    var replacePasteTarget by remember { mutableStateOf<File?>(null) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var showBatchRenameDialog by remember { mutableStateOf(false) }
     var itemToRename by remember { mutableStateOf<FileItem?>(null) }
     var inspectedItem by remember { mutableStateOf<FileItem?>(null) }
 
-    var isSearchActive by remember { mutableStateOf(initialSearchActive) }
-    var searchQuery by remember { mutableStateOf("") }
-    var deepSearchEnabled by remember { mutableStateOf(false) }
+    var isSearchActive by rememberSaveable { mutableStateOf(initialSearchActive) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var deepSearchEnabled by rememberSaveable { mutableStateOf(initialSearchActive) }
+    var requestSearchFocus by remember { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(initialSearchActive) {
-        if (initialSearchActive) {
+    LaunchedEffect(isActive, initialSearchActive) {
+        if (isActive && initialSearchActive) {
             isSearchActive = true
+            deepSearchEnabled = true
+            requestSearchFocus = true
             onConsumeInitialSearch()
         }
     }
 
-    LaunchedEffect(searchQuery, deepSearchEnabled, isSearchActive) {
+    LaunchedEffect(searchQuery, deepSearchEnabled, isSearchActive, currentPath, browseMode, isActive) {
+        if (!isActive) return@LaunchedEffect
         if (isSearchActive && deepSearchEnabled && searchQuery.trim().length >= 2) {
             delay(280)
             onRunDeepSearch(searchQuery)
@@ -202,13 +224,19 @@ fun BrowseScreen(
         }
     }
 
-    // Clear selection when directory changes
     LaunchedEffect(currentPath, browseMode) {
-        selectedItems = emptySet()
+        if (!selectionFromSecondary) selectedItems = emptySet()
+    }
+    LaunchedEffect(secondaryPath, isDualPaneEnabled) {
+        if (selectionFromSecondary) selectedItems = emptySet()
+        if (!isDualPaneEnabled) pendingTransfer = null
     }
 
     // Layered Back handling inside BrowseScreen
-    BackHandler(enabled = inspectedItem != null || zipPreviewFile != null || selectedItems.isNotEmpty() || isSearchActive) {
+    BackHandler(
+        enabled = isActive &&
+            (inspectedItem != null || zipPreviewFile != null || selectedItems.isNotEmpty() || isSearchActive)
+    ) {
         when {
             inspectedItem != null -> {
                 inspectedItem = null
@@ -225,60 +253,72 @@ fun BrowseScreen(
         }
     }
 
-    val activeSourceItems = if (deepSearchEnabled && deepSearchResults != null) {
-        deepSearchResults
-    } else {
-        files
-    }
+    val isRecent = browseMode == BrowseMode.Category(FileCategory.RECENT)
+    val deepResults = deepSearchResults.takeIf { deepSearchEnabled }
+    val primaryDisplay = rememberVisibleFiles(
+        items = deepResults ?: files,
+        sort = sortOption,
+        query = if (deepResults == null) searchQuery.trim() else "",
+        useDateAdded = isRecent && deepResults == null
+    )
+    val secondaryDisplay = if (isDualPaneEnabled) rememberVisibleFiles(secondaryFiles, secondarySortOption) else emptyList()
+    val displayedFiles = primaryDisplay.orEmpty()
+    val sortedSecondaryFiles = secondaryDisplay.orEmpty()
 
-    val sortedFiles = remember(activeSourceItems, sortOption) {
-        sortOption.sort(activeSourceItems)
-    }
+    val primaryFolderPath = currentPath.takeIf { browseMode is BrowseMode.Folder }
+    val selectionFiles = if (selectionFromSecondary) sortedSecondaryFiles else displayedFiles
+    val selectionBottomPadding = if (selectedItems.isNotEmpty()) 264.dp else null
+    val selectionDestination = if (selectionFromSecondary) primaryFolderPath else secondaryPath
+    val acceptTransfer: (SplitTransfer) -> Unit = { pendingTransfer = it }
 
-    val displayedFiles = remember(sortedFiles, searchQuery, deepSearchEnabled, deepSearchResults) {
-        if (searchQuery.isBlank() || (deepSearchEnabled && deepSearchResults != null)) {
-            sortedFiles
-        } else {
-            val q = searchQuery.trim()
-            sortedFiles.filter { it.name.contains(q, ignoreCase = true) }
+    fun selectItem(item: FileItem, inSecondaryPane: Boolean) {
+        if (selectionFromSecondary != inSecondaryPane) {
+            selectedItems = emptySet()
+            selectionFromSecondary = inSecondaryPane
         }
-    }
-
-    val sortedSecondaryFiles = remember(secondaryFiles, sortOption) {
-        sortOption.sort(secondaryFiles)
+        selectedItems = toggleSelection(selectedItems, item)
     }
 
     val showFab = selectedItems.isEmpty() && clipboard == null && browseMode is BrowseMode.Folder
-
     Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            // Top Controls Bar (Breadcrumbs & Actions)
+            if (!isDualPaneEnabled) {
+                BreadcrumbBar(
+                    currentPath = currentPath,
+                    rootPath = rootPath,
+                    browseMode = browseMode,
+                    onNavigateToPath = onNavigateToPath
+                )
+            }
+
+            // Keep the toolbar separate from the address so folder names have room to wrap.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp, start = 4.dp, end = 6.dp),
+                    .padding(top = if (isDualPaneEnabled) 6.dp else 0.dp, start = 4.dp, end = 6.dp),
+                horizontalArrangement = if (isDualPaneEnabled) Arrangement.Start else Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    BreadcrumbBar(
-                        currentPath = currentPath,
-                        rootPath = rootPath,
-                        browseMode = browseMode,
-                        onNavigateToPath = {
-                            selectedItems = emptySet()
-                            onNavigateToPath(it)
-                        }
+                if (isDualPaneEnabled) {
+                    Text(
+                        "Split view",
+                        modifier = Modifier.weight(1f).padding(start = 12.dp),
+                        color = palette.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
                     )
                 }
 
                 IconButton(
                     onClick = {
                         isSearchActive = !isSearchActive
-                        if (!isSearchActive) {
+                        if (isSearchActive) {
+                            requestSearchFocus = true
+                        } else {
                             searchQuery = ""
                             deepSearchEnabled = false
                             onClearDeepSearch()
@@ -295,7 +335,7 @@ fun BrowseScreen(
                 IconButton(onClick = onToggleDualPane) {
                     Icon(
                         imageVector = Icons.Rounded.Splitscreen,
-                        contentDescription = "Dual Pane",
+                        contentDescription = if (isDualPaneEnabled) "Close split view" else "Open split view",
                         tint = if (isDualPaneEnabled) palette.accentGlow else palette.textPrimary
                     )
                 }
@@ -308,19 +348,21 @@ fun BrowseScreen(
                     )
                 }
 
-                IconButton(onClick = onToggleGridView) {
-                    Icon(
-                        imageVector = if (isGridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
-                        contentDescription = "Toggle View",
-                        tint = palette.textPrimary
-                    )
+                if (!isDualPaneEnabled) {
+                    IconButton(onClick = onToggleGridView) {
+                        Icon(
+                            imageVector = if (isGridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                            contentDescription = "Toggle View",
+                            tint = palette.textPrimary
+                        )
+                    }
                 }
 
                 Box {
                     IconButton(onClick = { showSortMenu = true }) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Sort,
-                            contentDescription = "Sort",
+                            imageVector = if (isDualPaneEnabled) Icons.Rounded.MoreVert else Icons.AutoMirrored.Rounded.Sort,
+                            contentDescription = if (isDualPaneEnabled) "Browse options" else "Sort",
                             tint = palette.textPrimary
                         )
                     }
@@ -339,7 +381,7 @@ fun BrowseScreen(
                             }
                         )
                         SortFieldItem(
-                            label = "Date Modified",
+                            label = if (isRecent) "Date added" else "Date Modified",
                             field = SortField.DATE,
                             sortOption = sortOption,
                             onClick = {
@@ -365,19 +407,31 @@ fun BrowseScreen(
                                 showSortMenu = false
                             }
                         )
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        DropdownMenuItem(
-                            text = { Text("Folders First") },
-                            trailingIcon = {
-                                if (sortOption.foldersFirst) {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = palette.accentGlow)
+                        if (!isRecent) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            DropdownMenuItem(
+                                text = { Text("Folders First") },
+                                trailingIcon = {
+                                    if (sortOption.foldersFirst) {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = palette.accentGlow)
+                                    }
+                                },
+                                onClick = {
+                                    onToggleFoldersFirst()
+                                    showSortMenu = false
                                 }
-                            },
-                            onClick = {
-                                onToggleFoldersFirst()
-                                showSortMenu = false
-                            }
-                        )
+                            )
+                        }
+                        if (isDualPaneEnabled && primaryFolderPath != null) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            DropdownMenuItem(
+                                text = { Text("New folder in first pane") },
+                                onClick = {
+                                    showSortMenu = false
+                                    showNewFolderDialog = true
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -385,8 +439,10 @@ fun BrowseScreen(
             // Expandable Search Bar + Deep Search Chip
             AnimatedVisibility(
                 visible = isSearchActive,
-                enter = expandVertically(animationSpec = spring(dampingRatio = 0.84f)) + fadeIn(),
-                exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.84f)) + fadeOut()
+                enter = expandVertically(tween(MotionTokens.Enter), expandFrom = Alignment.Top) +
+                    fadeIn(tween(MotionTokens.Enter)),
+                exit = shrinkVertically(tween(MotionTokens.Exit), shrinkTowards = Alignment.Top) +
+                    fadeOut(tween(MotionTokens.Exit))
             ) {
                 Column(
                     modifier = Modifier
@@ -394,6 +450,12 @@ fun BrowseScreen(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    LaunchedEffect(isActive, requestSearchFocus) {
+                        if (isActive && requestSearchFocus) {
+                            searchFocusRequester.requestFocus()
+                            requestSearchFocus = false
+                        }
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -413,7 +475,7 @@ fun BrowseScreen(
                         BasicTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).focusRequester(searchFocusRequester),
                             textStyle = TextStyle(color = palette.textPrimary, fontSize = 14.sp),
                             singleLine = true,
                             cursorBrush = SolidColor(palette.accentGlow),
@@ -476,53 +538,102 @@ fun BrowseScreen(
                 }
             }
 
-            // Main Content: Single-Pane or Dual-Pane
+            val emptyMessage = when {
+                searchQuery.isNotBlank() -> "No matches found"
+                isRecent -> "No recently added files"
+                else -> "This folder is empty"
+            }
             if (isDualPaneEnabled) {
-                DualPaneLayout(
-                    modifier = Modifier.weight(1f),
-                    leftPane = {
-                        FileListContent(
-                            items = displayedFiles,
-                            isGridView = false,
-                            selectedItems = selectedItems,
-                            isLoading = isLoading,
-                            emptyMessage = if (searchQuery.isNotBlank()) "No matches found" else "This folder is empty",
-                            onItemClick = { item ->
-                                if (selectedItems.isNotEmpty()) {
-                                    selectedItems = toggleSelection(selectedItems, item)
-                                } else {
-                                    onFileClick(item)
-                                }
-                            },
-                            onItemLongClick = { item ->
-                                selectedItems = toggleSelection(selectedItems, item)
-                            },
-                            onItemInfoClick = { item -> inspectedItem = item }
-                        )
+                Text(
+                    if (primaryFolderPath == secondaryPath) {
+                        "Open a different folder in each pane to transfer files"
+                    } else {
+                        "Hold a grip and drag to the other folder"
                     },
-                    rightPane = {
-                        Column(modifier = Modifier.fillMaxSize()) {
+                    modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
+                    color = palette.textSecondary,
+                    fontSize = 12.sp
+                )
+                val selectionDockVisible = selectedItems.isNotEmpty() || clipboard != null
+                DualPaneLayout(
+                    modifier = Modifier.weight(1f).navigationBarsPadding()
+                        .padding(bottom = if (selectionDockVisible) 148.dp else 82.dp),
+                    primaryPane = {
+                        SplitFolderPane(false, primaryFolderPath, acceptTransfer) {
+                            BreadcrumbBar(
+                                currentPath = currentPath,
+                                rootPath = rootPath,
+                                browseMode = browseMode,
+                                onNavigateToPath = onNavigateToPath
+                            )
+                            key(currentPath, browseMode) {
+                                FileListContent(
+                                    items = displayedFiles,
+                                    isGridView = false,
+                                    selectedItems = if (selectionFromSecondary) emptySet() else selectedItems,
+                                    isLoading = isLoading || primaryDisplay == null,
+                                    emptyMessage = emptyMessage,
+                                    onItemClick = { item ->
+                                        if (!selectionFromSecondary && selectedItems.isNotEmpty()) {
+                                            selectItem(item, inSecondaryPane = false)
+                                        } else {
+                                            onFileClick(item)
+                                        }
+                                    },
+                                    onItemLongClick = { selectItem(it, inSecondaryPane = false) },
+                                    onItemInfoClick = { inspectedItem = it },
+                                    compactList = true,
+                                    bottomContentPadding = selectionBottomPadding,
+                                    showDateAdded = isRecent,
+                                    trailingContent = { item ->
+                                        val items = if (!selectionFromSecondary && item in selectedItems) {
+                                            selectedItems
+                                        } else {
+                                            setOf(item)
+                                        }
+                                        SplitTransferHandle(items, false, secondaryPath, acceptTransfer)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    },
+                    secondaryPane = {
+                        SplitFolderPane(true, secondaryPath, acceptTransfer) {
                             BreadcrumbBar(
                                 currentPath = secondaryPath,
                                 rootPath = rootPath,
                                 onNavigateToPath = onNavigateSecondaryPath
                             )
-                            FileListContent(
-                                items = sortedSecondaryFiles,
-                                isGridView = false,
-                                selectedItems = emptySet(),
-                                isLoading = isLoadingSecondary,
-                                onItemClick = { item ->
-                                    if (item.isDirectory) {
-                                        onNavigateSecondaryPath(item.path)
-                                    } else {
-                                        onFileClick(item)
-                                    }
-                                },
-                                onItemLongClick = {},
-                                onItemInfoClick = { item -> inspectedItem = item },
-                                modifier = Modifier.weight(1f)
-                            )
+                            key(secondaryPath) {
+                                FileListContent(
+                                    items = sortedSecondaryFiles,
+                                    isGridView = false,
+                                    selectedItems = if (selectionFromSecondary) selectedItems else emptySet(),
+                                    isLoading = isLoadingSecondary || secondaryDisplay == null,
+                                    onItemClick = { item ->
+                                        when {
+                                            selectionFromSecondary && selectedItems.isNotEmpty() ->
+                                                selectItem(item, inSecondaryPane = true)
+                                            item.isDirectory -> onNavigateSecondaryPath(item.path)
+                                            else -> onFileClick(item)
+                                        }
+                                    },
+                                    onItemLongClick = { selectItem(it, inSecondaryPane = true) },
+                                    onItemInfoClick = { inspectedItem = it },
+                                    compactList = true,
+                                    bottomContentPadding = selectionBottomPadding,
+                                    trailingContent = { item ->
+                                        val items = if (selectionFromSecondary && item in selectedItems) {
+                                            selectedItems
+                                        } else {
+                                            setOf(item)
+                                        }
+                                        SplitTransferHandle(items, true, primaryFolderPath, acceptTransfer)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 )
@@ -531,19 +642,20 @@ fun BrowseScreen(
                     items = displayedFiles,
                     isGridView = isGridView,
                     selectedItems = selectedItems,
-                    isLoading = isLoading,
-                    emptyMessage = if (searchQuery.isNotBlank()) "No matches found" else "This folder is empty",
+                    isLoading = isLoading || primaryDisplay == null,
+                    emptyMessage = emptyMessage,
                     onItemClick = { item ->
                         if (selectedItems.isNotEmpty()) {
-                            selectedItems = toggleSelection(selectedItems, item)
+                            selectItem(item, inSecondaryPane = false)
                         } else {
                             onFileClick(item)
                         }
                     },
-                    onItemLongClick = { item ->
-                        selectedItems = toggleSelection(selectedItems, item)
-                    },
-                    onItemInfoClick = { item -> inspectedItem = item },
+                    onItemLongClick = { selectItem(it, inSecondaryPane = false) },
+                    onItemInfoClick = { inspectedItem = it },
+                    showDateAdded = isRecent,
+                    directoryPath = currentPath,
+                    bottomContentPadding = selectionBottomPadding,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -552,8 +664,8 @@ fun BrowseScreen(
         // Clipboard Paste Floating Dock
         AnimatedVisibility(
             visible = clipboard != null && selectedItems.isEmpty() && browseMode is BrowseMode.Folder,
-            enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
+            enter = MotionTokens.panelEnter(),
+            exit = MotionTokens.panelExit(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -629,7 +741,12 @@ fun BrowseScreen(
                                             text = { Text("Paste (${res.label})") },
                                             onClick = {
                                                 showPasteOptions = false
-                                                onPasteClipboard(File(currentPath), res)
+                                                    val target = File(currentPath)
+                                                    if (res == ConflictResolution.REPLACE) {
+                                                        replacePasteTarget = target
+                                                    } else {
+                                                        onPasteClipboard(target, res)
+                                                    }
                                             }
                                         )
                                     }
@@ -645,151 +762,71 @@ fun BrowseScreen(
         }
 
         // Multi-Selection Floating Action Bar
-        AnimatedVisibility(
-            visible = selectedItems.isNotEmpty(),
-            enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
+        AnimatedSelectionPanel(
+            selection = selectedItems,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 86.dp, start = 14.dp, end = 14.dp)
-        ) {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                customSurfaceColor = palette.surfaceElevated,
-                elevation = GlassTokens.ElevationDock
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            IconButton(
-                                onClick = { selectedItems = emptySet() },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = palette.textPrimary)
-                            }
-                            Text(
-                                text = "${selectedItems.size} selected",
-                                color = palette.textPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = {
-                                    selectedItems = if (selectedItems.size == displayedFiles.size) {
-                                        emptySet()
-                                    } else {
-                                        displayedFiles.toSet()
-                                    }
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(Icons.Rounded.SelectAll, contentDescription = "Select All", tint = palette.accentGlow)
-                            }
-                            if (isDualPaneEnabled) {
-                                IconButton(
-                                    onClick = {
-                                        onCopyToTargetFolder(selectedItems, File(secondaryPath))
-                                        selectedItems = emptySet()
-                                    },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy to Right Pane", tint = palette.accentGlow)
-                                }
-                                IconButton(
-                                    onClick = {
-                                        onMoveToTargetFolder(selectedItems, File(secondaryPath))
-                                        selectedItems = emptySet()
-                                    },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = "Move to Right Pane", tint = palette.accentGlow)
-                                }
-                            } else {
-                                IconButton(
-                                    onClick = {
-                                        onStageClipboard(selectedItems, ClipboardMode.COPY)
-                                        selectedItems = emptySet()
-                                    },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = palette.textPrimary)
-                                }
-                                IconButton(
-                                    onClick = {
-                                        onStageClipboard(selectedItems, ClipboardMode.MOVE)
-                                        selectedItems = emptySet()
-                                    },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(Icons.Rounded.ContentCut, contentDescription = "Cut", tint = palette.textPrimary)
-                                }
-                            }
-                            if (selectedItems.size == 1) {
-                                IconButton(
-                                    onClick = { itemToRename = selectedItems.first() },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Edit, contentDescription = "Rename", tint = palette.textPrimary)
-                                }
-                            } else {
-                                IconButton(
-                                    onClick = { showBatchRenameDialog = true },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = "Batch Rename", tint = palette.accentGlow)
-                                }
-                            }
-                            IconButton(
-                                onClick = {
-                                    onCompressSelected(selectedItems.toList())
-                                    selectedItems = emptySet()
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(Icons.Rounded.FolderZip, contentDescription = "Compress", tint = palette.textPrimary)
-                            }
-                            IconButton(
-                                onClick = { onShareItems(selectedItems) },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(Icons.Rounded.Share, contentDescription = "Share", tint = palette.textPrimary)
-                            }
-                            IconButton(
-                                onClick = {
-                                    onDeleteSelected(selectedItems)
-                                    selectedItems = emptySet()
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = palette.dangerColor)
-                            }
-                        }
-                    }
-                }
+        ) { selection ->
+            val single = selection.singleOrNull()
+            val transferDestination = selectionDestination?.takeIf {
+                isDualPaneEnabled && canTransferTo(selection, it)
             }
+            val actions = buildList {
+                if (single != null && !single.isDirectory) {
+                    add(SelectionAction("Open with", Icons.AutoMirrored.Rounded.OpenInNew) {
+                        selectedItems = emptySet()
+                        onOpenWith(single)
+                    })
+                }
+                add(SelectionAction("Share", Icons.Rounded.Share) { onShareItems(selection) })
+                add(SelectionAction("Share with PC", Icons.Rounded.Computer) { onShareWithPc(selection) })
+                if (single != null) {
+                    add(SelectionAction("Rename", Icons.Rounded.Edit) { itemToRename = single })
+                } else {
+                    add(SelectionAction("Batch rename", Icons.Rounded.DriveFileRenameOutline) {
+                        showBatchRenameDialog = true
+                    })
+                }
+                if (transferDestination != null) {
+                    add(SelectionAction("Transfer", Icons.AutoMirrored.Rounded.DriveFileMove) {
+                        acceptTransfer(SplitTransfer(selection, File(transferDestination)))
+                    })
+                } else {
+                    add(SelectionAction("Copy", Icons.Rounded.ContentCopy) {
+                        onStageClipboard(selection, ClipboardMode.COPY)
+                        selectedItems = emptySet()
+                    })
+                    add(SelectionAction("Cut", Icons.Rounded.ContentCut) {
+                        onStageClipboard(selection, ClipboardMode.MOVE)
+                        selectedItems = emptySet()
+                    })
+                }
+                add(SelectionAction("Compress", Icons.Rounded.FolderZip) {
+                    onCompressSelected(selection.toList())
+                    selectedItems = emptySet()
+                })
+                add(SelectionAction("Recycle Bin", Icons.Rounded.Delete, destructive = true) {
+                    onDeleteSelected(selection) { selectedItems = emptySet() }
+                })
+            }
+            SelectionActionsPanel(
+                title = single?.name ?: "${selection.size} selected",
+                actions = actions,
+                onSelectAll = if (selectionFiles.any { it !in selectedItems }) {
+                    { selectedItems = selectedItems + selectionFiles }
+                } else null,
+                onClear = { selectedItems = emptySet() },
+                enabled = selectedItems.isNotEmpty()
+            )
         }
 
         // Animated Floating Action Button (New Folder)
         AnimatedVisibility(
-            visible = showFab,
-            enter = scaleIn(spring(dampingRatio = 0.78f)) + fadeIn(),
-            exit = scaleOut(tween(150)) + fadeOut(),
+            visible = showFab && !isDualPaneEnabled,
+            enter = scaleIn(tween(MotionTokens.Enter), initialScale = 0.9f) + fadeIn(tween(MotionTokens.Enter)),
+            exit = scaleOut(tween(MotionTokens.Exit), targetScale = 0.9f) + fadeOut(tween(MotionTokens.Exit)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
@@ -804,7 +841,38 @@ fun BrowseScreen(
             }
         }
 
+        pendingTransfer?.let { transfer ->
+            SplitTransferDialog(
+                transfer = transfer,
+                rootPath = rootPath,
+                onCopy = {
+                    pendingTransfer = null
+                    selectedItems = emptySet()
+                    onCopyToTargetFolder(transfer.items, transfer.target)
+                },
+                onMove = {
+                    pendingTransfer = null
+                    selectedItems = emptySet()
+                    onMoveToTargetFolder(transfer.items, transfer.target)
+                },
+                onDismiss = { pendingTransfer = null }
+            )
+        }
+
         // Dialogs
+        replacePasteTarget?.let { target ->
+            FileRemovalDialog(
+                title = "Replace existing items?",
+                message = "Items with matching names in \"${target.name}\" will be replaced.",
+                action = "Paste and replace",
+                onConfirm = {
+                    replacePasteTarget = null
+                    onPasteClipboard(target, ConflictResolution.REPLACE)
+                },
+                onDismiss = { replacePasteTarget = null }
+            )
+        }
+
         if (showNewFolderDialog) {
             NewFolderDialog(
                 onDismiss = { showNewFolderDialog = false },
@@ -1009,7 +1077,7 @@ fun BrowseScreen(
         }
 
         // ZIP Archive Inspector Sheet
-        zipPreviewFile?.let { archive ->
+        zipPreviewFile?.takeIf { isActive }?.let { archive ->
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             val totalUncompressed = remember(zipPreviewEntries) { zipPreviewEntries.sumOf { it.size } }
 
@@ -1131,6 +1199,27 @@ fun BrowseScreen(
             }
         }
     }
+}
+
+@Composable
+private fun rememberVisibleFiles(
+    items: List<FileItem>,
+    sort: SortOption,
+    query: String = "",
+    useDateAdded: Boolean = false
+): List<FileItem>? {
+    fun buildList(): List<FileItem> {
+        val matches = if (query.isEmpty()) items else items.filter { it.name.contains(query, ignoreCase = true) }
+        return sort.sort(matches, useDateAdded)
+    }
+
+    if (items.size <= 128) return remember(items, sort, query, useDateAdded) { buildList() }
+
+    var result by remember(items, sort, query, useDateAdded) { mutableStateOf<List<FileItem>?>(null) }
+    LaunchedEffect(items, sort, query, useDateAdded) {
+        result = withContext(Dispatchers.Default) { buildList() }
+    }
+    return result
 }
 
 @Composable

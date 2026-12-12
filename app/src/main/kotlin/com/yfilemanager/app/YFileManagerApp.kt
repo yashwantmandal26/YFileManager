@@ -23,7 +23,6 @@ class YFileManagerApp : Application(), ImageLoaderFactory {
             }
             .allowRgb565(true)
             .bitmapFactoryMaxParallelism(4)
-            .crossfade(120)
             .allowHardware(true)
             .build()
     }
