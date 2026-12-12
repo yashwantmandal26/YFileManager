@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.util.Log
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -33,10 +32,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.preferredFrameRate
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -83,7 +81,7 @@ class MainActivity : ComponentActivity() {
     private data class TrashConfirmation(val items: Set<FileItem>, val onConfirmed: () -> Unit)
 
     private val viewModel: YFileManagerViewModel by viewModels()
-    private val appUpdates = AppUpdateController(this)
+    private lateinit var appUpdates: AppUpdateController
     private val fileOpener by lazy { FileOpener(this) }
     private var openWithRequest by mutableStateOf<OpenWithRequest?>(null)
     private var openFileJob: Job? = null
@@ -97,15 +95,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            Log.e("YFileManager", "Uncaught exception on ${thread.name}", throwable)
-            previousHandler?.uncaughtException(thread, throwable)
-        }
+        appUpdates = AppUpdateController(this)
 
         hasStoragePermissionState.value = checkStoragePermission()
         if (savedInstanceState == null) handleIncomingShare(intent, initialLaunch = true)
-        appUpdates.check(manual = false)
 
         setContent {
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -133,6 +126,11 @@ class MainActivity : ComponentActivity() {
 
                 var activeUndoAction by remember { mutableStateOf<UndoAction?>(null) }
                 var showWebShareDialog by remember { mutableStateOf(false) }
+
+                LaunchedEffect(Unit) {
+                    withFrameNanos { }
+                    appUpdates.check(manual = false)
+                }
 
                 LaunchedEffect(Unit) {
                     viewModel.undoEvents.collect { undo ->
@@ -236,7 +234,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         HorizontalPager(
                             state = pagerState,
-                            modifier = Modifier.fillMaxSize().preferredFrameRate(FrameRateCategory.High),
+                            modifier = Modifier.fillMaxSize(),
                             beyondViewportPageCount = 1,
                             key = { DockTab.entries[it].name },
                             flingBehavior = PagerDefaults.flingBehavior(
@@ -505,7 +503,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        requestHighRefreshRate()
         val wasGranted = hasStoragePermissionState.value
         val granted = checkStoragePermission()
         hasStoragePermissionState.value = granted
@@ -516,30 +513,6 @@ class MainActivity : ComponentActivity() {
             viewModel.refreshAll()
         } else if (granted) {
             viewModel.loadRecentFiles()
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun requestHighRefreshRate() {
-        val screen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            display
-        } else {
-            windowManager.defaultDisplay
-        } ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && screen.hasArrSupport()) return
-
-        val currentMode = screen.mode
-        val preferredMode = screen.supportedModes
-            .filter {
-                it.physicalWidth == currentMode.physicalWidth &&
-                    it.physicalHeight == currentMode.physicalHeight && it.refreshRate > 60.5f
-            }
-            .minByOrNull { abs(it.refreshRate - 120f) }
-        val modeId = preferredMode?.modeId ?: 0
-        val attributes = window.attributes
-        if (attributes.preferredDisplayModeId != modeId) {
-            attributes.preferredDisplayModeId = modeId
-            window.attributes = attributes
         }
     }
 

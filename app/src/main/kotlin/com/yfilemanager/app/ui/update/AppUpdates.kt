@@ -70,15 +70,14 @@ internal class AppUpdateController(private val activity: ComponentActivity) {
             if (manual) message = "GitHub updates are available in the signed release build."
             return
         }
-        val prefs = activity.getSharedPreferences("update_checks", Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        val elapsed = now - prefs.getLong("last_check", 0L)
-        if (!manual && elapsed in 0 until 6 * 60 * 60 * 1000L) return
-
         checking = true
         message = null
         activity.lifecycleScope.launch {
             try {
+                val prefs = activity.getSharedPreferences("update_checks", Context.MODE_PRIVATE)
+                val now = System.currentTimeMillis()
+                val elapsed = now - prefs.getLong("last_check", 0L)
+                if (!manual && elapsed in 0 until 6 * 60 * 60 * 1000L) return@launch
                 val latest = GitHubUpdates.latest(BuildConfig.VERSION_NAME)
                 prefs.edit().putLong("last_check", now).apply()
                 if (latest?.version != update?.version) downloaded = null
