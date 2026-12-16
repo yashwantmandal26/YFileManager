@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -77,6 +79,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -142,6 +145,7 @@ fun BrowseScreen(
     secondarySortOption: SortOption = sortOption,
     onSelectSortField: (SortField) -> Unit,
     onToggleFoldersFirst: () -> Unit,
+    onNavigateUp: () -> Unit,
     onNavigateToPath: (String) -> Unit,
     onFileClick: (FileItem) -> Unit,
     onOpenWith: (FileItem) -> Unit,
@@ -192,6 +196,7 @@ fun BrowseScreen(
     var selectionFromSecondary by remember { mutableStateOf(false) }
     var pendingTransfer by remember { mutableStateOf<SplitTransfer?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var showBrowseMenu by remember { mutableStateOf(false) }
     var showPasteOptions by remember { mutableStateOf(false) }
     var replacePasteTarget by remember { mutableStateOf<File?>(null) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
@@ -232,11 +237,7 @@ fun BrowseScreen(
         if (!isDualPaneEnabled) pendingTransfer = null
     }
 
-    // Layered Back handling inside BrowseScreen
-    BackHandler(
-        enabled = isActive &&
-            (inspectedItem != null || zipPreviewFile != null || selectedItems.isNotEmpty() || isSearchActive)
-    ) {
+    fun goBack() {
         when {
             inspectedItem != null -> {
                 inspectedItem = null
@@ -250,8 +251,15 @@ fun BrowseScreen(
                 deepSearchEnabled = false
                 onClearDeepSearch()
             }
+            else -> onNavigateUp()
         }
     }
+
+    BackHandler(
+        enabled = isActive &&
+            (inspectedItem != null || zipPreviewFile != null || selectedItems.isNotEmpty() || isSearchActive),
+        onBack = ::goBack
+    )
 
     val isRecent = browseMode == BrowseMode.Category(FileCategory.RECENT)
     val deepResults = deepSearchResults.takeIf { deepSearchEnabled }
@@ -286,33 +294,22 @@ fun BrowseScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            if (!isDualPaneEnabled) {
-                BreadcrumbBar(
-                    currentPath = currentPath,
-                    rootPath = rootPath,
-                    browseMode = browseMode,
-                    onNavigateToPath = onNavigateToPath
-                )
-            }
-
-            // Keep the toolbar separate from the address so folder names have room to wrap.
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = if (isDualPaneEnabled) 6.dp else 0.dp, start = 4.dp, end = 6.dp),
-                horizontalArrangement = if (isDualPaneEnabled) Arrangement.Start else Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isDualPaneEnabled) {
-                    Text(
-                        "Split view",
-                        modifier = Modifier.weight(1f).padding(start = 12.dp),
-                        color = palette.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
-                    )
+                IconButton(onClick = ::goBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = palette.textPrimary)
                 }
-
+                Text(
+                    text = if (isDualPaneEnabled) "Split view" else "Browse",
+                    modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 21.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 IconButton(
                     onClick = {
                         isSearchActive = !isSearchActive
@@ -326,94 +323,87 @@ fun BrowseScreen(
                     }
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search",
-                        tint = if (isSearchActive) palette.accentGlow else palette.textPrimary
+                        Icons.Rounded.Search,
+                        if (isSearchActive) "Close search" else "Search",
+                        tint = if (isSearchActive) palette.accentOnContainer else palette.textPrimary
                     )
                 }
-
-                IconButton(onClick = onToggleDualPane) {
-                    Icon(
-                        imageVector = Icons.Rounded.Splitscreen,
-                        contentDescription = if (isDualPaneEnabled) "Close split view" else "Open split view",
-                        tint = if (isDualPaneEnabled) palette.accentGlow else palette.textPrimary
-                    )
-                }
-
-                IconButton(onClick = onOpenWebShare) {
-                    Icon(
-                        imageVector = Icons.Rounded.Wifi,
-                        contentDescription = "PC Web Share",
-                        tint = palette.accentGlow
-                    )
-                }
-
-                if (!isDualPaneEnabled) {
-                    IconButton(onClick = onToggleGridView) {
-                        Icon(
-                            imageVector = if (isGridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
-                            contentDescription = "Toggle View",
-                            tint = palette.textPrimary
-                        )
-                    }
-                }
-
                 Box {
-                    IconButton(onClick = { showSortMenu = true }) {
-                        Icon(
-                            imageVector = if (isDualPaneEnabled) Icons.Rounded.MoreVert else Icons.AutoMirrored.Rounded.Sort,
-                            contentDescription = if (isDualPaneEnabled) "Browse options" else "Sort",
-                            tint = palette.textPrimary
-                        )
+                    IconButton(onClick = { showBrowseMenu = true }) {
+                        Icon(Icons.Rounded.MoreVert, "Browse options", tint = palette.textPrimary)
                     }
-
-                    DropdownMenu(
-                        expanded = showSortMenu,
-                        onDismissRequest = { showSortMenu = false }
-                    ) {
-                        SortFieldItem(
-                            label = "Name",
-                            field = SortField.NAME,
-                            sortOption = sortOption,
+                    DropdownMenu(expanded = showBrowseMenu, onDismissRequest = { showBrowseMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(if (isDualPaneEnabled) "Close split view" else "Open split view") },
+                            leadingIcon = { Icon(Icons.Rounded.Splitscreen, null) },
                             onClick = {
-                                onSelectSortField(SortField.NAME)
-                                showSortMenu = false
+                                showBrowseMenu = false
+                                onToggleDualPane()
                             }
                         )
-                        SortFieldItem(
-                            label = if (isRecent) "Date added" else "Date Modified",
-                            field = SortField.DATE,
-                            sortOption = sortOption,
+                        DropdownMenuItem(
+                            text = { Text("PC Web Share") },
+                            leadingIcon = { Icon(Icons.Rounded.Wifi, null) },
                             onClick = {
-                                onSelectSortField(SortField.DATE)
-                                showSortMenu = false
+                                showBrowseMenu = false
+                                onOpenWebShare()
                             }
                         )
-                        SortFieldItem(
-                            label = "Size",
-                            field = SortField.SIZE,
-                            sortOption = sortOption,
-                            onClick = {
-                                onSelectSortField(SortField.SIZE)
-                                showSortMenu = false
-                            }
-                        )
-                        SortFieldItem(
-                            label = "Type",
-                            field = SortField.TYPE,
-                            sortOption = sortOption,
-                            onClick = {
-                                onSelectSortField(SortField.TYPE)
-                                showSortMenu = false
-                            }
-                        )
-                        if (!isRecent) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        if (primaryFolderPath != null) {
                             DropdownMenuItem(
-                                text = { Text("Folders First") },
+                                text = { Text(if (isDualPaneEnabled) "New folder in first pane" else "New folder") },
+                                leadingIcon = { Icon(Icons.Rounded.Add, null) },
+                                onClick = {
+                                    showBrowseMenu = false
+                                    showNewFolderDialog = true
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!isDualPaneEnabled) {
+                BreadcrumbBar(
+                    currentPath = currentPath,
+                    rootPath = rootPath,
+                    browseMode = browseMode,
+                    onNavigateToPath = onNavigateToPath
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f)) {
+                    TextButton(onClick = { showSortMenu = true }) {
+                        Icon(Icons.AutoMirrored.Rounded.Sort, null, modifier = Modifier.size(18.dp),
+                            tint = palette.textSecondary)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = sortOption.field.browseLabel(isRecent),
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Icon(Icons.Rounded.ArrowDropDown, "Sort by", tint = palette.textSecondary)
+                    }
+                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                        SortField.entries.forEach { field ->
+                            SortFieldItem(field.browseLabel(isRecent), field, sortOption) {
+                                onSelectSortField(field)
+                                showSortMenu = false
+                            }
+                        }
+                        if (!isRecent) {
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Folders first") },
                                 trailingIcon = {
                                     if (sortOption.foldersFirst) {
-                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = palette.accentGlow)
+                                        Icon(Icons.Rounded.Check, null, tint = palette.accentGlow)
                                     }
                                 },
                                 onClick = {
@@ -422,16 +412,23 @@ fun BrowseScreen(
                                 }
                             )
                         }
-                        if (isDualPaneEnabled && primaryFolderPath != null) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                            DropdownMenuItem(
-                                text = { Text("New folder in first pane") },
-                                onClick = {
-                                    showSortMenu = false
-                                    showNewFolderDialog = true
-                                }
-                            )
-                        }
+                    }
+                }
+                val ascending = sortOption.direction == SortDirection.ASCENDING
+                IconButton(onClick = { onSelectSortField(sortOption.field) }) {
+                    Icon(
+                        if (ascending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
+                        if (ascending) "Sort descending" else "Sort ascending",
+                        tint = palette.textSecondary
+                    )
+                }
+                if (!isDualPaneEnabled) {
+                    IconButton(onClick = onToggleGridView) {
+                        Icon(
+                            if (isGridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                            if (isGridView) "Switch to list" else "Switch to grid",
+                            tint = palette.textSecondary
+                        )
                     }
                 }
             }
@@ -459,10 +456,11 @@ fun BrowseScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 50.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(palette.surfaceElevated)
+                            .background(palette.searchSurface)
                             .border(1.dp, palette.borderColor, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -483,7 +481,7 @@ fun BrowseScreen(
                                 if (searchQuery.isEmpty()) {
                                     Text(
                                         text = if (deepSearchEnabled) "Search all subfolders..." else "Filter current view...",
-                                        color = palette.textTertiary,
+                                        color = palette.textSecondary,
                                         fontSize = 14.sp
                                     )
                                 }
@@ -501,7 +499,7 @@ fun BrowseScreen(
                         if (searchQuery.isNotEmpty()) {
                             IconButton(
                                 onClick = { searchQuery = "" },
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
@@ -1220,6 +1218,13 @@ private fun rememberVisibleFiles(
         result = withContext(Dispatchers.Default) { buildList() }
     }
     return result
+}
+
+private fun SortField.browseLabel(isRecent: Boolean): String = when (this) {
+    SortField.NAME -> "Name"
+    SortField.DATE -> if (isRecent) "Date added" else "Date modified"
+    SortField.SIZE -> "Size"
+    SortField.TYPE -> "Type"
 }
 
 @Composable

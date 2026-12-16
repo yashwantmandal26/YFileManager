@@ -95,7 +95,7 @@ fun PermissionOnboardingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.backgroundBase)
+            .background(palette.backgroundBrush)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(24.dp),

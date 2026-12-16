@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,6 +60,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -64,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yfilemanager.app.R
 import com.yfilemanager.app.core.designsystem.LocalGlassPalette
 import com.yfilemanager.app.core.designsystem.MotionTokens
 import com.yfilemanager.app.core.model.FileCategory
@@ -88,6 +94,7 @@ fun HomeScreen(
     onTrashFiles: (Set<FileItem>, onConfirmed: () -> Unit) -> Unit,
     onSearchClick: () -> Unit,
     onStorageClick: () -> Unit,
+    onOpenWebShare: () -> Unit,
     onSplitClick: () -> Unit,
     onCleanClick: () -> Unit,
     onTrashClick: () -> Unit,
@@ -117,13 +124,28 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "YFileManager",
-                        color = palette.textPrimary,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.7).sp
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(40.dp).background(Color(0xFF19163A), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(painterResource(R.drawable.ic_launcher_foreground), null, tint = Color.Unspecified,
+                                modifier = Modifier.size(48.dp))
+                        }
+                        Text(
+                            text = "YFileManager",
+                            color = palette.textPrimary,
+                            fontSize = 27.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.7).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     IconButton(onClick = onSplitClick) {
                         Icon(Icons.Rounded.Splitscreen, "Open split view", tint = palette.accentGlow)
                     }
@@ -133,15 +155,18 @@ fun HomeScreen(
                 Surface(
                     onClick = onSearchClick,
                     shape = RoundedCornerShape(16.dp),
-                    color = palette.surfaceElevated
+                    color = palette.searchSurface,
+                    border = BorderStroke(1.dp, palette.borderColor),
+                    shadowElevation = if (palette.isDark) 0.dp else 3.dp
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.textSecondary)
-                        Text("Search files", color = palette.textSecondary, fontSize = 15.sp)
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.accentOnContainer)
+                        Text("Search files", color = palette.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -163,7 +188,8 @@ fun HomeScreen(
                     Surface(
                         onClick = onStorageClick,
                         shape = RoundedCornerShape(20.dp),
-                        color = palette.surfaceGlass
+                        color = palette.surfaceGlass,
+                        border = BorderStroke(1.dp, palette.borderColor)
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -206,8 +232,11 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                             .background(palette.surfaceGlass)
+                            .border(1.dp, palette.borderColor, RoundedCornerShape(20.dp))
                     ) {
                         HomeShortcut("Manage storage", Icons.Rounded.Storage, onCleanClick)
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = palette.borderColor)
+                        HomeShortcut("PC Web Share", Icons.Rounded.Wifi, onOpenWebShare)
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = palette.borderColor)
                         HomeShortcut("Recycle bin", Icons.Rounded.DeleteOutline, onTrashClick)
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = palette.borderColor)
@@ -273,12 +302,16 @@ private fun RecentFilesCard(
     onFileLongClick: (FileItem) -> Unit
 ) {
     val palette = LocalGlassPalette.current
+    val sectionShape = RoundedCornerShape(20.dp)
+    val recentTileWidth = 116.dp
+    val previewShape = RoundedCornerShape(12.dp)
+    val previewSizePx = with(LocalDensity.current) { recentTileWidth.roundToPx() }.coerceAtMost(480)
     Column(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-            .background(palette.surfaceGlass).padding(bottom = 14.dp)
+        modifier = Modifier.fillMaxWidth().clip(sectionShape).background(palette.surfaceGlass)
+            .border(1.dp, palette.borderColor, sectionShape).padding(top = 6.dp, bottom = 16.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -286,10 +319,10 @@ private fun RecentFilesCard(
                 modifier = Modifier.weight(1f),
                 color = palette.textPrimary,
                 fontWeight = FontWeight.Bold,
-                fontSize = 17.sp
+                fontSize = 19.sp
             )
             TextButton(onClick = onViewAll, enabled = !files.isNullOrEmpty()) {
-                Text("View all")
+                Text("View all", color = if (files.isNullOrEmpty()) palette.textTertiary else palette.accentOnContainer)
             }
         }
         when {
@@ -306,7 +339,7 @@ private fun RecentFilesCard(
             )
             else -> LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(files.take(12), key = { it.path }) { file ->
                     val isSelected = file in selectedFiles
@@ -318,7 +351,7 @@ private fun RecentFilesCard(
                     Column(
                         modifier = Modifier.animateItem(
                             fadeInSpec = tween(MotionTokens.Enter), fadeOutSpec = tween(MotionTokens.Exit)
-                        ).width(84.dp).clip(RoundedCornerShape(12.dp))
+                        ).width(recentTileWidth).clip(previewShape)
                             .semantics { selected = isSelected }
                             .combinedClickable(
                                 role = Role.Button,
@@ -326,15 +359,15 @@ private fun RecentFilesCard(
                                 onClick = { onFileClick(file) },
                                 onLongClick = { onFileLongClick(file) }
                             ),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Box(
-                            modifier = Modifier.fillMaxWidth().height(60.dp)
-                                .border(2.dp, selectionBorder, RoundedCornerShape(12.dp))
-                                .clip(RoundedCornerShape(12.dp)).background(palette.surfaceElevated),
+                            modifier = Modifier.fillMaxWidth().height(88.dp)
+                                .border(2.dp, selectionBorder, previewShape)
+                                .clip(previewShape).background(palette.surfaceElevated),
                             contentAlignment = Alignment.Center
                         ) {
-                            FileThumbnail(file, targetSizePx = 240, iconSizeDp = 27)
+                            FileThumbnail(file, targetSizePx = previewSizePx, iconSizeDp = 36)
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = isSelected,
                                 enter = fadeIn(tween(MotionTokens.Feedback)),
@@ -350,8 +383,11 @@ private fun RecentFilesCard(
                         Text(
                             file.name,
                             color = palette.textPrimary,
-                            fontSize = 12.sp,
-                            maxLines = 1,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 17.sp,
+                            minLines = 2,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

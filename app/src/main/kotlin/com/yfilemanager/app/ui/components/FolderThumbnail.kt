@@ -38,23 +38,24 @@ import java.nio.file.Files
 
 @Composable
 internal fun FolderThumbnail(folder: FileItem, targetSizePx: Int, iconSizeDp: Int) {
+    val palette = LocalGlassPalette.current
+    val folderTint = if (palette.isDark) Color(0xFFF0BA73) else Color(0xFFA96622)
     val media by produceState(emptyList<FileItem>(), folder.path, folder.lastModified) {
         value = loadFolderMedia(folder.path)
     }
 
     if (media.isEmpty()) {
-        Icon(Icons.Rounded.Folder, null, modifier = Modifier.size(iconSizeDp.dp), tint = folder.category.accentColor)
+        Icon(Icons.Rounded.Folder, null, modifier = Modifier.size(iconSizeDp.dp), tint = folderTint)
         return
     }
 
-    val palette = LocalGlassPalette.current
     val description = "Folder preview: " + media.joinToString { it.name }
     val rows = media.chunked(2)
     BoxWithConstraints(modifier = Modifier.fillMaxSize().semantics { contentDescription = description }) {
         Icon(
             Icons.Rounded.Folder,
             contentDescription = null,
-            tint = Color(0xFFF6BA51),
+            tint = folderTint,
             modifier = Modifier.fillMaxSize()
         )
         Column(

@@ -12,17 +12,16 @@ android {
         applicationId = "com.yfilemanager.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.gradleProperty("releaseVersionCode").map(String::toInt).getOrElse(3)
-        versionName = providers.gradleProperty("releaseVersionName").getOrElse("1.1.1")
+        versionCode = providers.gradleProperty("releaseVersionCode").map(String::toInt).getOrElse(4)
+        versionName = providers.gradleProperty("releaseVersionName").getOrElse("1.1.2")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
         debug {
             isMinifyEnabled = false
@@ -71,7 +70,6 @@ dependencies {
     // Storage & Background
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.exifinterface)
-    implementation(libs.androidx.work.runtime.ktx)
 
     // Jetpack Compose
     implementation(libs.androidx.compose.ui)

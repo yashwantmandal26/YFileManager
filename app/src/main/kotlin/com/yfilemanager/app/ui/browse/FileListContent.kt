@@ -28,7 +28,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SmallFloatingActionButton
@@ -52,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -239,16 +241,24 @@ fun FileListContent(
                         PaddingValues(start = 6.dp, end = 6.dp, top = 4.dp, bottom = bottomContentPadding ?: 16.dp)
                     } else {
                         PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding ?: 140.dp)
-                    },
-                    verticalArrangement = Arrangement.spacedBy(if (compactList) 4.dp else 8.dp)
+                    }
                 ) {
-                    items(
+                    itemsIndexed(
                         items = items,
-                        key = { it.path },
-                        contentType = { if (it.isDirectory) "dir" else it.category.name }
-                    ) { item ->
+                        key = { _, item -> item.path },
+                        contentType = { _, item -> if (item.isDirectory) "dir" else item.category.name }
+                    ) { index, item ->
                         val isSelected = selectedItems.contains(item)
-                        val cardShape = RoundedCornerShape(14.dp)
+                        val top = if (index == 0) 16.dp else 0.dp
+                        val bottom = if (index == items.lastIndex) 16.dp else 0.dp
+                        val date = if (showDateAdded && item.dateAdded > 0) {
+                            FileItem.formatTimestamp(item.dateAdded)
+                        } else {
+                            item.formattedDate
+                        }
+                        val cardShape = if (isSelected) RoundedCornerShape(10.dp) else {
+                            RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+                        }
                         val cardBg = if (isSelected) palette.surfaceSelected else palette.surfaceGlass
 
                         GlassCard(
@@ -259,7 +269,7 @@ fun FileListContent(
                             enablePressScale = false,
                             elevation = 0.dp,
                             customSurfaceColor = cardBg,
-                            customBorderBrush = if (isSelected) palette.borderFocusedBrush else null,
+                            customBorderBrush = if (isSelected) palette.borderFocusedBrush else SolidColor(Color.Transparent),
                             borderWidth = if (isSelected) 1.5.dp else 1.dp,
                             onClick = { onItemClick(item) },
                             onLongClick = { onItemLongClick(item) }
@@ -268,50 +278,45 @@ fun FileListContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(
-                                        start = if (compactList) 8.dp else 14.dp,
-                                        end = if (compactList) 2.dp else 6.dp,
-                                        top = if (compactList) 4.dp else 10.dp,
-                                        bottom = if (compactList) 4.dp else 10.dp
+                                        start = if (compactList) 8.dp else 10.dp,
+                                        end = if (compactList) 2.dp else 4.dp,
+                                        top = if (compactList) 4.dp else 8.dp,
+                                        bottom = if (compactList) 4.dp else 8.dp
                                     ),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(if (compactList) 6.dp else 14.dp)
+                                horizontalArrangement = Arrangement.spacedBy(if (compactList) 6.dp else 10.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(if (compactList) 36.dp else 44.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(palette.surfaceElevated),
+                                        .size(if (compactList) 36.dp else 42.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (item.isDirectory) palette.surfacePressed else palette.surfaceElevated),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     FileThumbnail(
                                         item = item,
                                         targetSizePx = 144,
-                                        iconSizeDp = 24
+                                        iconSizeDp = if (compactList) 24 else 29
                                     )
 
                                     SelectionOverlay(isSelected, iconSizeDp = 20)
                                 }
 
                                 Column(modifier = Modifier.weight(1f)) {
-                                    val date = if (showDateAdded && item.dateAdded > 0) {
-                                        FileItem.formatTimestamp(item.dateAdded)
-                                    } else {
-                                        item.formattedDate
-                                    }
                                     Text(
                                         text = item.name,
                                         color = palette.textPrimary,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = if (compactList) 14.sp else 16.sp,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = if (date.isNotEmpty()) {
+                                        text = if (compactList && date.isNotEmpty()) {
                                             "${item.formattedSize} • $date"
                                         } else {
-                                            item.formattedSize
+                                            date.ifEmpty { item.formattedSize }
                                         },
                                         color = palette.textSecondary,
                                         fontSize = 12.sp,
@@ -320,21 +325,37 @@ fun FileListContent(
                                     )
                                 }
 
+                                if (!compactList && date.isNotEmpty()) {
+                                    Text(
+                                        item.formattedSize,
+                                        color = palette.textSecondary,
+                                        fontSize = 12.sp,
+                                        maxLines = 1
+                                    )
+                                }
+
                                 trailingContent?.invoke(item)
 
                                 if (onItemInfoClick != null && selectedItems.isEmpty()) {
                                     IconButton(
                                         onClick = { onItemInfoClick(item) },
-                                        modifier = Modifier.size(34.dp)
+                                        modifier = Modifier.size(if (compactList) 36.dp else 42.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.MoreVert,
                                             contentDescription = "Details",
-                                            tint = palette.textTertiary,
+                                            tint = palette.textSecondary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
+                            }
+                            if (index != items.lastIndex && !isSelected) {
+                                HorizontalDivider(
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                        .padding(start = if (compactList) 50.dp else 62.dp, end = 12.dp),
+                                    color = palette.borderColor.copy(alpha = 0.65f)
+                                )
                             }
                         }
                     }

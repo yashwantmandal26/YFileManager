@@ -3,13 +3,14 @@ package com.yfilemanager.app.core.designsystem
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -34,7 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -64,7 +64,8 @@ fun GlassDock(
 ) {
     val palette = LocalGlassPalette.current
     val haptics = LocalHapticFeedback.current
-    val tabShape = RoundedCornerShape(17.dp)
+    val dockShape = RoundedCornerShape(24.dp)
+    val tabShape = RoundedCornerShape(14.dp)
 
     Box(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -72,27 +73,30 @@ fun GlassDock(
     ) {
         BoxWithConstraints(
             modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()
-                .glassSurface(
-                    shape = RoundedCornerShape(GlassTokens.RadiusDock),
-                    customSurfaceColor = palette.surfaceElevated,
-                    elevation = GlassTokens.ElevationDock
-                )
+                .background(palette.surfaceElevated, dockShape)
+                .border(1.dp, palette.borderColor, dockShape)
                 .padding(5.dp)
         ) {
             val slotWidth = maxWidth / DockTab.entries.size
+            val indicatorWidth = slotWidth.coerceAtMost(50.dp)
             Box {
                 Box(Modifier.matchParentSize()) {
                     Box(
-                        Modifier.offset { IntOffset((slotWidth.toPx() * tabPosition()).roundToInt(), 0) }
-                            .width(slotWidth).fillMaxHeight()
-                            .background(palette.accentGlow, tabShape)
+                        Modifier.offset {
+                            IntOffset(
+                                (slotWidth.toPx() * tabPosition() + (slotWidth - indicatorWidth).toPx() / 2).roundToInt(),
+                                4.dp.roundToPx()
+                            )
+                        }
+                            .width(indicatorWidth).height(28.dp)
+                            .background(palette.accentContainer, tabShape)
                     )
                 }
                 Row(Modifier.fillMaxWidth().selectableGroup()) {
                     DockTab.entries.forEach { tab ->
                         val selected = tab == currentTab
                         val tint by animateColorAsState(
-                            targetValue = if (selected) Color.White else palette.textSecondary,
+                            targetValue = if (selected) palette.accentOnContainer else palette.textSecondary,
                             animationSpec = tween(MotionTokens.Feedback),
                             label = "Tab tint"
                         )
@@ -107,9 +111,9 @@ fun GlassDock(
                                         onTabSelected(tab)
                                     }
                                 )
-                                .padding(horizontal = 2.dp, vertical = 5.dp),
+                                .padding(horizontal = 2.dp, vertical = 7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Box(contentAlignment = Alignment.TopEnd) {
                                 Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
@@ -122,7 +126,7 @@ fun GlassDock(
                             }
                             Text(
                                 text = tab.title,
-                                color = tint,
+                                color = if (selected) palette.textPrimary else palette.textSecondary,
                                 fontSize = 11.sp,
                                 lineHeight = 14.sp,
                                 fontWeight = FontWeight.Medium,

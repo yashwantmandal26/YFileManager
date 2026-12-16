@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -78,14 +79,16 @@ fun BreadcrumbBar(
     browseMode: BrowseMode = BrowseMode.Folder(currentPath)
 ) {
     val palette = LocalGlassPalette.current
+    val panelShape = RoundedCornerShape(16.dp)
+    val pathPanel = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
+        .clip(panelShape).background(palette.surfaceGlass).border(1.dp, palette.borderColor, panelShape)
 
     if (browseMode is BrowseMode.Category) {
         val cat = browseMode.category
         Row(
-            modifier = modifier
-                .fillMaxWidth()
+            modifier = pathPanel
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -93,7 +96,6 @@ fun BreadcrumbBar(
                 modifier = Modifier
                     .clip(RoundedCornerShape(GlassTokens.RadiusChip))
                     .background(palette.surfaceGlass)
-                    .border(1.dp, palette.borderColor, RoundedCornerShape(GlassTokens.RadiusChip))
                     .clickable { onNavigateToPath(rootPath) }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center
@@ -152,12 +154,11 @@ fun BreadcrumbBar(
     }
 
     FlowRow(
-        modifier = modifier
-            .fillMaxWidth()
+        modifier = pathPanel
             .heightIn(max = 132.dp)
             .verticalScroll(pathScroll)
             .onSizeChanged { pathHeight = it.height }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -184,12 +185,8 @@ private fun FolderBreadcrumb(
     val palette = LocalGlassPalette.current
     val shape = RoundedCornerShape(GlassTokens.RadiusChip)
     val background by animateColorAsState(
-        if (isCurrent) palette.accentContainer else palette.surfaceGlass.copy(alpha = 0.65f),
+        if (isCurrent) palette.accentContainer else Color.Transparent,
         tween(180), label = "Breadcrumb background"
-    )
-    val border by animateColorAsState(
-        if (isCurrent) palette.accentGlow else palette.borderColor.copy(alpha = 0.55f),
-        tween(180), label = "Breadcrumb border"
     )
     val textColor by animateColorAsState(
         if (isCurrent) palette.accentOnContainer else palette.textSecondary,
@@ -211,7 +208,6 @@ private fun FolderBreadcrumb(
             modifier = Modifier
                 .clip(shape)
                 .background(background)
-                .border(1.dp, border, shape)
                 .semantics { selected = isCurrent }
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 10.dp, vertical = 7.dp),

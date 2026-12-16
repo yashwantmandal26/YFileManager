@@ -1,6 +1,7 @@
 package com.yfilemanager.app.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,18 +27,25 @@ import com.yfilemanager.app.core.designsystem.LocalGlassPalette
 import com.yfilemanager.app.core.model.FileCategory
 
 private val homeCategories = listOf(
-    FileCategory.DOWNLOADS, FileCategory.IMAGES, FileCategory.VIDEOS,
-    FileCategory.DOCUMENTS, FileCategory.AUDIO, FileCategory.APKS
+    FileCategory.DOWNLOADS, FileCategory.IMAGES, FileCategory.DOCUMENTS,
+    FileCategory.VIDEOS, FileCategory.AUDIO, FileCategory.APKS
 )
 
 @Composable
 fun CategoryGrid(onCategoryClick: (FileCategory) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        homeCategories.chunked(3).forEach { categories ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+    val palette = LocalGlassPalette.current
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(shape).background(palette.surfaceGlass)
+            .border(1.dp, palette.borderColor, shape)
+            .padding(horizontal = 8.dp, vertical = 5.dp)
+    ) {
+        homeCategories.chunked(2).forEachIndexed { index, categories ->
+            if (index > 0) HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                color = palette.borderColor.copy(alpha = 0.55f)
+            )
+            Row(Modifier.fillMaxWidth()) {
                 categories.forEach { category ->
                     CategoryTile(category, { onCategoryClick(category) }, Modifier.weight(1f))
                 }
@@ -48,15 +57,14 @@ fun CategoryGrid(onCategoryClick: (FileCategory) -> Unit) {
 @Composable
 private fun CategoryTile(category: FileCategory, onClick: () -> Unit, modifier: Modifier) {
     val palette = LocalGlassPalette.current
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier = modifier.heightIn(min = 80.dp).clip(shape).background(palette.surfaceGlass)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 2.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
+    Row(
+        modifier = modifier.heightIn(min = 62.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
                 .background(category.accentColor.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center
         ) {
@@ -70,7 +78,8 @@ private fun CategoryTile(category: FileCategory, onClick: () -> Unit, modifier: 
         Text(
             text = category.title,
             color = palette.textPrimary,
-            fontSize = 12.sp,
+            modifier = Modifier.weight(1f),
+            fontSize = 14.sp,
             fontWeight = FontWeight.Medium
         )
     }

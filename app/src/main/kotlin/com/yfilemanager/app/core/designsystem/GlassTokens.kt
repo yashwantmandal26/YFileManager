@@ -11,10 +11,11 @@ import androidx.compose.ui.unit.dp
  */
 object GlassTokens {
     // Solid Backgrounds & Surfaces (Dark Slate)
-    val SolidBackground = Color(0xFF0B0F19)
-    val SolidSurface = Color(0xFF151D2A)
-    val SolidSurfaceElevated = Color(0xFF1E2838)
-    val SolidSurfacePressed = Color(0xFF111823)
+    val SolidBackground = Color(0xFF111116)
+    val SolidBackgroundEnd = Color(0xFF1A1921)
+    val SolidSurface = Color(0xFF24242D)
+    val SolidSurfaceElevated = Color(0xFF30303C)
+    val SolidSurfacePressed = Color(0xFF1A1A23)
 
     // Solid Text Colors (Dark)
     val TextPrimary = Color(0xFFFFFFFF)

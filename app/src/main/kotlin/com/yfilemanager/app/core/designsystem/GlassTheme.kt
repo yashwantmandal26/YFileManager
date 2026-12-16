@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 enum class GlassThemeMode(val label: String, val subtitle: String) {
-    DARK_GLASS("Midnight Slate", "Deep navy solid 3D surfaces"),
+    DARK_GLASS("Midnight Slate", "Charcoal surfaces with violet accents"),
     AMOLED_BLACK("AMOLED Pitch", "Pure #000000 battery-saving black"),
     LIGHT_GLASS("Porcelain Light", "Crisp bright daylight contrast")
 }
@@ -36,14 +36,16 @@ data class GlassColorPalette(
     val accentGlow: Color,
     val accentContainer: Color,
     val accentOnContainer: Color,
-    val backgroundBase: Color,
+    val backgroundBrush: Brush,
     val successColor: Color,
     val successContainer: Color,
     val dangerColor: Color,
     val dangerContainer: Color,
     val isDark: Boolean,
     val reduceTransparency: Boolean = true
-)
+) {
+    val searchSurface: Color get() = if (isDark) surfaceElevated else surfaceGlass
+}
 
 val LocalGlassPalette = staticCompositionLocalOf {
     GlassColorPalette(
@@ -61,7 +63,7 @@ val LocalGlassPalette = staticCompositionLocalOf {
         accentGlow = GlassTokens.AccentPrimary,
         accentContainer = Color(0xFF312E81),
         accentOnContainer = Color(0xFFA5B4FC),
-        backgroundBase = GlassTokens.SolidBackground,
+        backgroundBrush = Brush.verticalGradient(listOf(GlassTokens.SolidBackground, GlassTokens.SolidBackgroundEnd)),
         successColor = Color(0xFF34D399),
         successContainer = Color(0xFF064E3B),
         dangerColor = Color(0xFFEF4444),
@@ -82,18 +84,23 @@ fun YFileManagerTheme(
     val isAmoled = themeMode == GlassThemeMode.AMOLED_BLACK
 
     val targetBackground = when (themeMode) {
-        GlassThemeMode.LIGHT_GLASS -> Color(0xFFF1F5F9)
+        GlassThemeMode.LIGHT_GLASS -> Color(0xFFEEEEF3)
         GlassThemeMode.AMOLED_BLACK -> Color(0xFF000000)
         GlassThemeMode.DARK_GLASS -> GlassTokens.SolidBackground
     }
+    val targetBackgroundEnd = when (themeMode) {
+        GlassThemeMode.LIGHT_GLASS -> Color(0xFFE0E1EB)
+        GlassThemeMode.AMOLED_BLACK -> Color(0xFF000000)
+        GlassThemeMode.DARK_GLASS -> GlassTokens.SolidBackgroundEnd
+    }
     val targetSurface = when (themeMode) {
         GlassThemeMode.LIGHT_GLASS -> Color(0xFFFFFFFF)
-        GlassThemeMode.AMOLED_BLACK -> Color(0xFF0D0D10)
+        GlassThemeMode.AMOLED_BLACK -> Color(0xFF15151B)
         GlassThemeMode.DARK_GLASS -> GlassTokens.SolidSurface
     }
     val targetElevated = when (themeMode) {
-        GlassThemeMode.LIGHT_GLASS -> Color(0xFFE8EEF5)
-        GlassThemeMode.AMOLED_BLACK -> Color(0xFF16161B)
+        GlassThemeMode.LIGHT_GLASS -> Color(0xFFE9E9F2)
+        GlassThemeMode.AMOLED_BLACK -> Color(0xFF202029)
         GlassThemeMode.DARK_GLASS -> GlassTokens.SolidSurfaceElevated
     }
     val targetPressed = when (themeMode) {
@@ -107,9 +114,9 @@ fun YFileManagerTheme(
         GlassThemeMode.DARK_GLASS -> Color(0xFF26334F)
     }
     val targetBorder = when (themeMode) {
-        GlassThemeMode.LIGHT_GLASS -> Color(0xFFCBD5E1)
-        GlassThemeMode.AMOLED_BLACK -> Color(0xFF23232A)
-        GlassThemeMode.DARK_GLASS -> Color(0xFF263345)
+        GlassThemeMode.LIGHT_GLASS -> Color(0xFFC9CAD8)
+        GlassThemeMode.AMOLED_BLACK -> Color(0xFF30303A)
+        GlassThemeMode.DARK_GLASS -> Color(0xFF414251)
     }
     val targetTextPrimary = if (isLight) Color(0xFF0F172A) else Color(0xFFFFFFFF)
     val targetTextSecondary = if (isLight) Color(0xFF475569) else Color(0xFF94A3B8)
@@ -124,6 +131,7 @@ fun YFileManagerTheme(
 
     val animSpec = tween<Color>(durationMillis = MotionTokens.Theme)
     val backgroundBase by animateColorAsState(targetBackground, animSpec, label = "ThemeBg")
+    val backgroundEnd by animateColorAsState(targetBackgroundEnd, animSpec, label = "ThemeBgEnd")
     val surfaceGlass by animateColorAsState(targetSurface, animSpec, label = "ThemeSurf")
     val surfaceElevated by animateColorAsState(targetElevated, animSpec, label = "ThemeElev")
     val surfacePressed by animateColorAsState(targetPressed, animSpec, label = "ThemePress")
@@ -183,7 +191,7 @@ fun YFileManagerTheme(
         accentGlow = accentGlow,
         accentContainer = accentContainer,
         accentOnContainer = accentOnContainer,
-        backgroundBase = backgroundBase,
+        backgroundBrush = Brush.verticalGradient(listOf(backgroundBase, backgroundEnd)),
         successColor = if (isLight) Color(0xFF059669) else Color(0xFF34D399),
         successContainer = if (isLight) Color(0xFFD1FAE5) else Color(0xFF064E3B),
         dangerColor = if (isLight) Color(0xFFDC2626) else Color(0xFFEF4444),

@@ -8,18 +8,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,16 +43,28 @@ internal fun OpenWithDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surfaceElevated,
+        shape = RoundedCornerShape(24.dp),
         title = { Text("Open with") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(request.file.name, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(
+                    request.file.name,
+                    color = palette.textPrimary,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
                 if (request.viewers.isEmpty()) {
                     Text("No compatible app is installed.")
                 } else {
-                    Text("Your choice is saved for this file.", color = palette.textSecondary)
-                    LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
+                    Text("Choose the default app for ${request.typeLabel}.", color = palette.textSecondary)
+                    val rowShape = RoundedCornerShape(12.dp)
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 276.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         items(request.viewers, key = { it.id }) { viewer ->
+                            val selected = viewer.id == request.savedViewerId
                             val icon = remember(viewer.component) {
                                 viewer.component?.let {
                                     try {
@@ -61,8 +76,11 @@ internal fun OpenWithDialog(
                             }
                             ListItem(
                                 headlineContent = { Text(viewer.label) },
-                                supportingContent = if (viewer.id == request.savedViewerId) {
-                                    { Text("Saved choice") }
+                                supportingContent = if (selected) {
+                                    { Text("Current default") }
+                                } else null,
+                                trailingContent = if (selected) {
+                                    { Icon(Icons.Rounded.CheckCircle, null, tint = palette.accentOnContainer) }
                                 } else null,
                                 leadingContent = {
                                     if (icon != null) {
@@ -71,15 +89,19 @@ internal fun OpenWithDialog(
                                         Icon(Icons.Rounded.Apps, null, tint = palette.accentGlow)
                                     }
                                 },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clickable(role = Role.Button) { onChoose(viewer) }
+                                colors = ListItemDefaults.colors(
+                                    containerColor = if (selected) palette.accentContainer else palette.surfaceGlass,
+                                    supportingColor = palette.textSecondary
+                                ),
+                                modifier = Modifier.clip(rowShape)
+                                    .clickable(role = Role.Button) { onChoose(viewer) }
                             )
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = palette.textPrimary) } }
     )
 }
 

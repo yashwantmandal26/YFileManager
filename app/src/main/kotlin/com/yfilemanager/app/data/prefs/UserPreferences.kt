@@ -49,13 +49,22 @@ class UserPreferences(context: Context) {
             .apply()
     }
 
-    fun getFileOpener(path: String): String? = prefs.getString(KEY_FILE_OPENER_PREFIX + path, null)
+    internal fun getDefaultFileOpener(type: String): String? =
+        prefs.getString(KEY_DEFAULT_FILE_OPENER_PREFIX + type, null)
 
-    fun setFileOpener(path: String, opener: String?) {
-        synchronized(prefs) {
-            prefs.edit().putString(KEY_FILE_OPENER_PREFIX + path, opener).apply()
-        }
+    internal fun setDefaultFileOpener(type: String, opener: String) {
+        prefs.edit().putString(KEY_DEFAULT_FILE_OPENER_PREFIX + type, opener).apply()
     }
+
+    internal fun getLegacyFileOpener(path: String): String? =
+        prefs.getString(KEY_FILE_OPENER_PREFIX + path, null)
+
+    internal fun legacyFileOpeners(): Sequence<Pair<String, String>> =
+        prefs.all.asSequence().mapNotNull { (key, value) ->
+            if (key.startsWith(KEY_FILE_OPENER_PREFIX) && value is String) {
+                key.removePrefix(KEY_FILE_OPENER_PREFIX) to value
+            } else null
+        }
 
     fun moveFileOpeners(oldPath: String, newPath: String, isDirectory: Boolean) {
         if (oldPath == newPath) return
@@ -84,5 +93,6 @@ class UserPreferences(context: Context) {
         private const val KEY_SORT_DIRECTION = "sort_direction"
         private const val KEY_SORT_FOLDERS_FIRST = "sort_folders_first"
         private const val KEY_FILE_OPENER_PREFIX = "file_opener:"
+        private const val KEY_DEFAULT_FILE_OPENER_PREFIX = "default_file_opener:"
     }
 }

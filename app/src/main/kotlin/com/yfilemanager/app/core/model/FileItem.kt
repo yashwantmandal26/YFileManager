@@ -30,7 +30,11 @@ data class FileItem(
 
     val formattedSize: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (isDirectory) {
-            if (childCount != null) "$childCount items" else "Folder"
+            when (childCount) {
+                null -> "Folder"
+                1 -> "1 item"
+                else -> "$childCount items"
+            }
         } else {
             formatSizeBytes(size)
         }

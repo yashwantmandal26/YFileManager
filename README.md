@@ -3,7 +3,7 @@
   <h1>YFileManager</h1>
   <p>Browse files, review storage cleanup suggestions, and compress photos on Android.</p>
   <p><strong>Android 8.0+</strong> · <strong>Kotlin</strong> · <strong>Jetpack Compose</strong></p>
-  <p><a href="https://github.com/yashwantmandal26/YFileManager/releases/latest"><strong>↓ Download the latest signed APK</strong></a></p>
+  <p><a href="https://github.com/yashwantmandal26/YFileManager/releases/download/v1.1.2/YFileManager-v1.1.2.apk"><strong>↓ Download YFileManager v1.1.2 for Android (.apk)</strong></a></p>
 </div>
 
 ## What you can do
@@ -18,7 +18,7 @@
 
 ## Install
 
-1. Open [the latest GitHub release](https://github.com/yashwantmandal26/YFileManager/releases/latest) and download the APK under **Assets**.
+1. Download the signed `.apk` using the button above. You can also find it under **Assets** on the [latest release page](https://github.com/yashwantmandal26/YFileManager/releases/latest).
 2. Open the APK and allow installation from the app you used to open it if Android prompts you.
 3. Launch **YFileManager** and follow the storage access prompts. On Android 11 and later, all-files access supports browsing and managing folders in shared storage.
 
@@ -26,9 +26,9 @@
 
 ## Publish an in-app update
 
-1. Set a higher `versionCode` and the matching three-part `versionName` in `app/build.gradle.kts`, or pass `-PreleaseVersionCode=3 -PreleaseVersionName=1.1.1` to Gradle.
-2. Generate the **release** APK with the same signing key used for the previous GitHub APK. The release build runs code and resource shrinking.
-3. Publish a stable GitHub release tagged with the version, such as `v1.1.1`. Attach the signed APK as `YFileManager-v1.1.1.apk`. The release title and description appear in the app alongside the download size.
+1. Set a higher `versionCode` and the matching three-part `versionName` in `app/build.gradle.kts`. Update the direct download link above to match.
+2. Generate the **release** APK with the same signing key used for the previous GitHub APK. The release build packages the app without code or resource shrinking.
+3. Publish a stable GitHub release tagged with the version, such as `v1.1.2`. Attach the signed APK as `YFileManager-v1.1.2.apk`. The release title and description appear in the app alongside the download size.
 
 Installed release builds check when opened, at most once every six hours after a successful check. **Settings → Check for updates** checks immediately. Android presents its install confirmation and may request install permission for YFileManager the first time.
 

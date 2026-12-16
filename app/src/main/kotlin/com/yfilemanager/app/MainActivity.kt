@@ -38,11 +38,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.yfilemanager.app.core.designsystem.DockTab
 import com.yfilemanager.app.core.designsystem.GlassDock
 import com.yfilemanager.app.core.designsystem.GlassScaffold
+import com.yfilemanager.app.core.designsystem.GlassThemeMode
 import com.yfilemanager.app.core.designsystem.MotionTokens
 import com.yfilemanager.app.core.designsystem.YFileManagerTheme
 import com.yfilemanager.app.core.model.FileCategory
@@ -102,6 +104,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            LaunchedEffect(themeMode) {
+                val lightBars = themeMode == GlassThemeMode.LIGHT_GLASS
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = lightBars
+                    isAppearanceLightNavigationBars = lightBars
+                }
+            }
 
             YFileManagerTheme(
                 themeMode = themeMode,
@@ -275,6 +284,7 @@ class MainActivity : ComponentActivity() {
                                             viewModel.navigateToFolder(viewModel.rootPath)
                                             navigateToTab(DockTab.BROWSE)
                                         },
+                                        onOpenWebShare = { showWebShareDialog = true },
                                         onSplitClick = {
                                             if (viewModel.browseMode.value is BrowseMode.Category) {
                                                 viewModel.navigateToFolder(viewModel.currentPath.value)
@@ -325,6 +335,9 @@ class MainActivity : ComponentActivity() {
                                         secondarySortOption = sortOption,
                                         onSelectSortField = { viewModel.selectSortField(it) },
                                         onToggleFoldersFirst = { viewModel.toggleFoldersFirst() },
+                                        onNavigateUp = {
+                                            if (!viewModel.navigateUp()) navigateToTab(DockTab.HOME)
+                                        },
                                         onNavigateToPath = { viewModel.navigateToFolder(it) },
                                         onFileClick = { file ->
                                             if (file.isDirectory) {
@@ -581,8 +594,9 @@ class MainActivity : ComponentActivity() {
         openFileJob = lifecycleScope.launch {
             try {
                 val request = fileOpener.prepare(file)
-                val savedViewer = request.viewers.firstOrNull { it.id == request.savedViewerId }
-                if (chooseApp || savedViewer == null || !fileOpener.open(request, savedViewer, openArchive)) {
+                val defaultViewer = request.viewers.firstOrNull { it.id == request.savedViewerId }
+                    ?: request.viewers.singleOrNull()
+                if (chooseApp || defaultViewer == null || !fileOpener.open(request, defaultViewer, openArchive)) {
                     openWithRequest = request
                 }
             } catch (e: CancellationException) {

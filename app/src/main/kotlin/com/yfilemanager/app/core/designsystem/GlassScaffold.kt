@@ -24,7 +24,7 @@ fun GlassScaffold(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.backgroundBase)
+            .background(palette.backgroundBrush)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             content()
