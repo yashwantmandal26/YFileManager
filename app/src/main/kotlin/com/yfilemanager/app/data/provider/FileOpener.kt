@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.webkit.MimeTypeMap
-import androidx.core.content.FileProvider
 import com.yfilemanager.app.core.model.FileItem
 import com.yfilemanager.app.data.prefs.UserPreferences
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +44,7 @@ internal class FileOpener(private val activity: Activity) {
         if (!localFile.isFile) throw FileNotFoundException(file.path)
 
         val manager = activity.packageManager
-        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", localFile)
+        val uri = sharedFileUri(activity, localFile)
         val mimeType = when (file.extension) {
             "apk" -> "application/vnd.android.package-archive"
             "zip" -> "application/zip"

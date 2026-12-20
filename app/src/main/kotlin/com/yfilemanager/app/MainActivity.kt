@@ -37,7 +37,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -52,6 +51,7 @@ import com.yfilemanager.app.core.model.FileItem
 import com.yfilemanager.app.data.provider.FileOpener
 import com.yfilemanager.app.data.provider.OpenWithRequest
 import com.yfilemanager.app.data.provider.UndoAction
+import com.yfilemanager.app.data.provider.sharedFileUri
 import com.yfilemanager.app.data.share.ShareSaveEngine
 import com.yfilemanager.app.data.share.IncomingShare
 import com.yfilemanager.app.data.share.ShareArchive
@@ -257,10 +257,13 @@ class MainActivity : ComponentActivity() {
                             when (DockTab.entries[page]) {
                                 DockTab.HOME -> {
                                     val storageInfo by viewModel.storageInfo.collectAsStateWithLifecycle()
-                                    val recentFiles by viewModel.recentFiles.collectAsStateWithLifecycle()
+                                    val recentPreview by viewModel.recentPreview.collectAsStateWithLifecycle()
+                                    val isRefreshingRecents by viewModel.isRefreshingRecents.collectAsStateWithLifecycle()
                                     HomeScreen(
                                         storageInfo = storageInfo,
-                                        recentFiles = recentFiles,
+                                        recentFiles = recentPreview,
+                                        isRefreshingRecents = isRefreshingRecents,
+                                        onRefreshRecents = viewModel::loadRecentFiles,
                                         onCategoryClick = { category ->
                                             viewModel.loadCategory(category)
                                             browseInitialSearch = false
@@ -620,7 +623,7 @@ class MainActivity : ComponentActivity() {
                 val files = archive?.let { listOf(it) } ?: items.map { File(it.path) }
                 val uris = ArrayList<Uri>(files.size)
                 files.forEach { file ->
-                    uris.add(FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file))
+                    uris.add(sharedFileUri(this@MainActivity, file))
                 }
                 val types = if (archive != null) listOf("application/zip") else items.map {
                     it.mimeType ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.extension) ?: "*/*"

@@ -3,7 +3,7 @@
   <h1>YFileManager</h1>
   <p>Browse files, review storage cleanup suggestions, and compress photos on Android.</p>
   <p><strong>Android 8.0+</strong> · <strong>Kotlin</strong> · <strong>Jetpack Compose</strong></p>
-  <p><a href="https://github.com/yashwantmandal26/YFileManager/releases/download/v1.1.2/YFileManager-v1.1.2.apk"><strong>↓ Download YFileManager v1.1.2 for Android (.apk)</strong></a></p>
+  <p><a href="https://github.com/yashwantmandal26/YFileManager/releases/download/v1.1.3/YFileManager-v1.1.3.apk"><strong>↓ Download YFileManager v1.1.3 for Android (.apk)</strong></a></p>
 </div>
 
 ## What you can do

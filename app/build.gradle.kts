@@ -12,8 +12,8 @@ android {
         applicationId = "com.yfilemanager.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.gradleProperty("releaseVersionCode").map(String::toInt).getOrElse(4)
-        versionName = providers.gradleProperty("releaseVersionName").getOrElse("1.1.2")
+        versionCode = providers.gradleProperty("releaseVersionCode").map(String::toInt).getOrElse(5)
+        versionName = providers.gradleProperty("releaseVersionName").getOrElse("1.1.3")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

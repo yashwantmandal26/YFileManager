@@ -75,6 +75,12 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <provider
+            android:name=".data.provider.SharedStorageProvider"
+            android:authorities="${applicationId}.sharedstorage"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
     </application>
 
 </manifest>

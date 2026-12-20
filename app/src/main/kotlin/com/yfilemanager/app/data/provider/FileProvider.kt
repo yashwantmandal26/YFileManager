@@ -20,5 +20,5 @@ interface FileProvider {
     suspend fun createFolder(parentPath: String, name: String): Result<FileItem>
     suspend fun getStorageInfo(): StorageInfo
     suspend fun queryCategory(category: FileCategory): List<FileItem>
-    suspend fun queryRecentFiles(limit: Int = 60, includeHidden: Boolean = false): List<FileItem>
+    suspend fun queryRecentFiles(limit: Int? = null, includeHidden: Boolean = false): List<FileItem>
 }

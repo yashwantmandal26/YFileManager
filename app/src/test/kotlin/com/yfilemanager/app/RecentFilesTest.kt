@@ -8,6 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 
 class RecentFilesTest {
     @get:Rule
@@ -27,7 +29,7 @@ class RecentFilesTest {
         files.forEach { it.writeText("contents") }
 
         val results = scanRecentFiles(
-            root = root.toPath(),
+            roots = listOf(root.toPath()),
             limit = 60,
             includeHidden = false,
             indexedDates = mapOf(files.first().path to 1L),
@@ -58,11 +60,44 @@ class RecentFilesTest {
         files.forEach { it.writeText("contents") }
         val dates = files.mapIndexed { index, file -> file.path to (index + 1L) }.toMap()
 
-        val visible = scanRecentFiles(root.toPath(), 2, false, dates) {}
-        val includingHidden = scanRecentFiles(root.toPath(), 60, true, dates) {}
+        val visible = scanRecentFiles(listOf(root.toPath()), 2, false, dates) {}
+        val includingHidden = scanRecentFiles(listOf(root.toPath()), 60, true, dates) {}
 
         assertEquals(listOf("notes.txt", "new.zip"), visible.map { it.name })
         assertEquals(listOf("hidden.txt", "notes.txt", "new.zip", "old.pdf"), includingHidden.map { it.name })
         assertFalse(includingHidden.any { it.isDirectory })
+    }
+
+    @Test
+    fun fullListIncludesFilesBeyondThePreviewAndTheFormerSixtyItemLimit() {
+        val phone = storage.newFolder("phone")
+        val sdCard = storage.newFolder("sd")
+        val files = (1..65).map { phone.resolve("photo-$it.jpg") } + sdCard.resolve("package.apk")
+        files.forEach { it.writeText("contents") }
+        val dates = files.mapIndexed { index, file -> file.path to (index + 1L) }.toMap()
+        val roots = listOf(phone.toPath(), sdCard.toPath())
+
+        val preview = scanRecentFiles(roots, 12, false, dates) {}
+        val fullList = scanRecentFiles(roots, null, false, dates) {}
+
+        assertEquals(12, preview.size)
+        assertEquals(66, fullList.size)
+        assertEquals("package.apk", preview.first().name)
+        assertEquals(preview, fullList.take(12))
+        assertEquals("photo-1.jpg", fullList.last().name)
+    }
+
+    @Test
+    fun usesStatusChangeTimeWhenUnindexedFilesHaveNoDistinctCreationTime() {
+        val root = storage.root.toPath()
+        val packageFile = storage.newFile("package.apk").toPath()
+        val creation = Files.readAttributes(packageFile, BasicFileAttributes::class.java).creationTime()
+        Files.setLastModifiedTime(packageFile, creation)
+        val changed = creation.toMillis() + 60_000L
+
+        val result = scanRecentFiles(listOf(root), 1, false, emptyMap(), { changed }) {}.single()
+
+        assertEquals(changed, result.dateAdded)
+        assertEquals(creation.toMillis(), result.lastModified)
     }
 }

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Splitscreen
@@ -51,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +87,8 @@ import com.yfilemanager.app.ui.operations.RenameDialog
 fun HomeScreen(
     storageInfo: StorageInfo,
     recentFiles: List<FileItem>?,
+    isRefreshingRecents: Boolean,
+    onRefreshRecents: () -> Unit,
     onCategoryClick: (FileCategory) -> Unit,
     onFileClick: (FileItem) -> Unit,
     onOpenWith: (FileItem) -> Unit,
@@ -104,7 +108,13 @@ fun HomeScreen(
     val palette = LocalGlassPalette.current
     var selectedFiles by remember { mutableStateOf(emptySet<FileItem>()) }
     var recentFileToRename by remember { mutableStateOf<FileItem?>(null) }
-    val visibleRecents = recentFiles?.take(12).orEmpty()
+    val visibleRecents = recentFiles.orEmpty()
+    LaunchedEffect(recentFiles) {
+        if (selectedFiles.isNotEmpty()) {
+            val selectedPaths = selectedFiles.mapTo(hashSetOf()) { it.path }
+            selectedFiles = visibleRecents.filterTo(linkedSetOf()) { it.path in selectedPaths }
+        }
+    }
 
     fun toggleSelection(file: FileItem) {
         selectedFiles = if (file in selectedFiles) selectedFiles - file else selectedFiles + file
@@ -176,6 +186,8 @@ fun HomeScreen(
             item(key = "recent") {
                 RecentFilesCard(
                     files = recentFiles,
+                    isRefreshing = isRefreshingRecents,
+                    onRefresh = onRefreshRecents,
                     onViewAll = { onCategoryClick(FileCategory.RECENT) },
                     selectedFiles = selectedFiles,
                     onFileClick = { if (selectedFiles.isEmpty()) onFileClick(it) else toggleSelection(it) },
@@ -296,6 +308,8 @@ fun HomeScreen(
 @Composable
 private fun RecentFilesCard(
     files: List<FileItem>?,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
     onViewAll: () -> Unit,
     selectedFiles: Set<FileItem>,
     onFileClick: (FileItem) -> Unit,
@@ -324,6 +338,17 @@ private fun RecentFilesCard(
             TextButton(onClick = onViewAll, enabled = !files.isNullOrEmpty()) {
                 Text("View all", color = if (files.isNullOrEmpty()) palette.textTertiary else palette.accentOnContainer)
             }
+            IconButton(onClick = onRefresh, enabled = !isRefreshing) {
+                if (isRefreshing && files != null) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = palette.accentGlow,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh recent files", tint = palette.textSecondary)
+                }
+            }
         }
         when {
             files == null -> CircularProgressIndicator(
@@ -341,7 +366,7 @@ private fun RecentFilesCard(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(files.take(12), key = { it.path }) { file ->
+                items(files, key = { it.path }) { file ->
                     val isSelected = file in selectedFiles
                     val selectionBorder by animateColorAsState(
                         if (isSelected) palette.accentGlow else Color.Transparent,
@@ -389,6 +414,12 @@ private fun RecentFilesCard(
                             minLines = 2,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            file.formattedSize,
+                            color = palette.textSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 1
                         )
                     }
                 }

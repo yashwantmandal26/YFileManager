@@ -115,6 +115,12 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
     private val _recentFiles = MutableStateFlow<List<FileItem>?>(null)
     val recentFiles: StateFlow<List<FileItem>?> = _recentFiles.asStateFlow()
 
+    private val _recentPreview = MutableStateFlow<List<FileItem>?>(null)
+    val recentPreview: StateFlow<List<FileItem>?> = _recentPreview.asStateFlow()
+
+    private val _isRefreshingRecents = MutableStateFlow(false)
+    val isRefreshingRecents: StateFlow<Boolean> = _isRefreshingRecents.asStateFlow()
+
     private val _storageInfo = MutableStateFlow(StorageInfo(0L, 0L))
     val storageInfo: StateFlow<StorageInfo> = _storageInfo.asStateFlow()
 
@@ -236,7 +242,7 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
     fun reloadActiveBrowseContext() {
         when (val mode = _browseMode.value) {
             is BrowseMode.Folder -> loadCurrentFolder()
-            is BrowseMode.Category -> loadCategory(mode.category)
+            is BrowseMode.Category -> if (mode.category != FileCategory.RECENT) loadCategory(mode.category)
         }
     }
 
@@ -272,7 +278,20 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
     fun loadRecentFiles() {
         recentLoadJob?.cancel()
         recentLoadJob = viewModelScope.launch {
-            _recentFiles.value = localProvider.queryRecentFiles(includeHidden = _showHiddenFiles.value)
+            val recentMode = BrowseMode.Category(FileCategory.RECENT)
+            val loadFullList = _browseMode.value == recentMode
+            val previewCount = 12
+            _isRefreshingRecents.value = true
+            try {
+                val results = localProvider.queryRecentFiles(
+                    limit = if (loadFullList) null else previewCount,
+                    includeHidden = _showHiddenFiles.value
+                )
+                if (loadFullList && _browseMode.value == recentMode) _recentFiles.value = results
+                _recentPreview.value = results.take(previewCount)
+            } finally {
+                if (isActive) _isRefreshingRecents.value = false
+            }
         }
     }
 
@@ -311,6 +330,7 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
         primaryLoadJob?.cancel()
         val path = _currentPath.value
         _browseMode.value = BrowseMode.Folder(path)
+        _recentFiles.value = null
         _isLoadingFiles.value = true
         primaryLoadJob = viewModelScope.launch {
             _files.value = localProvider.listFiles(path, includeHidden = _showHiddenFiles.value).getOrDefault(emptyList())
@@ -361,6 +381,7 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
         prefs.setShowHiddenFiles(next)
         reloadActiveBrowseContext()
         _recentFiles.value = null
+        _recentPreview.value = null
         loadRecentFiles()
         if (_isDualPaneEnabled.value) loadSecondaryFolder()
     }
@@ -375,8 +396,10 @@ class YFileManagerViewModel(application: Application) : AndroidViewModel(applica
         _browseMode.value = mode
         if (category == FileCategory.RECENT) {
             _isLoadingFiles.value = false
+            loadRecentFiles()
             return
         }
+        _recentFiles.value = null
         _isLoadingFiles.value = true
         primaryLoadJob = viewModelScope.launch {
             try {

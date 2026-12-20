@@ -4,9 +4,12 @@ import android.content.ContentResolver
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.provider.MediaStore
+import android.system.ErrnoException
+import android.system.Os
 import android.webkit.MimeTypeMap
 import androidx.compose.runtime.Immutable
 import com.yfilemanager.app.core.model.FileCategory
@@ -354,6 +357,7 @@ class LocalFileProvider(
     }
 
     override suspend fun queryCategory(category: FileCategory): List<FileItem> = withContext(Dispatchers.IO) {
+        if (category == FileCategory.RECENT) return@withContext queryRecentFiles()
         val resolver = context.contentResolver
         val items = mutableListOf<FileItem>()
 
@@ -382,9 +386,6 @@ class LocalFileProvider(
                         }
                     } catch (_: Exception) {}
                 }
-                FileCategory.RECENT -> {
-                    items.addAll(queryRecentFiles(limit = 60))
-                }
                 else -> {
                     queryFilesByExtensions(resolver, category.extensions, items)
                 }
@@ -394,28 +395,42 @@ class LocalFileProvider(
         items
     }
 
-    override suspend fun queryRecentFiles(limit: Int, includeHidden: Boolean): List<FileItem> =
+    override suspend fun queryRecentFiles(limit: Int?, includeHidden: Boolean): List<FileItem> =
         withContext(Dispatchers.IO) {
-            if (limit <= 0) return@withContext emptyList()
-            val root = Environment.getExternalStorageDirectory().toPath()
+            if (limit != null && limit <= 0) return@withContext emptyList()
+            val roots = context.sharedStorageRoots().map { it.toPath() }
             val requestContext = coroutineContext
             val onVisit = { requestContext.ensureActive() }
-            val indexedDates = queryIndexedAdditionDates(root, onVisit)
+            val indexedDates = queryIndexedAdditionDates(roots, onVisit)
             val mimeTypes = MimeTypeMap.getSingleton()
 
-            scanRecentFiles(root, limit, includeHidden, indexedDates, onVisit)
+            scanRecentFiles(roots, limit, includeHidden, indexedDates, ::statusChangeTime, onVisit)
                 .map { item ->
+                    onVisit()
                     item.copy(mimeType = mimeTypes.getMimeTypeFromExtension(item.extension))
                 }
         }
 
+    private fun statusChangeTime(path: Path): Long = try {
+        val stat = Os.lstat(path.toString())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            stat.st_ctim.tv_sec * 1000L + stat.st_ctim.tv_nsec / 1_000_000L
+        } else {
+            stat.st_ctime * 1000L
+        }
+    } catch (_: ErrnoException) {
+        0L
+    } catch (_: SecurityException) {
+        0L
+    }
+
     private fun queryIndexedAdditionDates(
-        root: Path,
+        roots: List<Path>,
         onVisit: () -> Unit
     ): Map<String, Long> {
         val pathColumn = MediaStore.Files.FileColumns.DATA
         val addedColumn = MediaStore.Files.FileColumns.DATE_ADDED
-        val rootPrefix = root.toString() + File.separator
+        val rootPrefixes = roots.map { it.toString() + File.separator }
         val results = HashMap<String, Long>()
 
         try {
@@ -429,7 +444,7 @@ class LocalFileProvider(
                 while (cursor.moveToNext()) {
                     onVisit()
                     val path = cursor.getString(0) ?: continue
-                    if (!path.startsWith(rootPrefix)) continue
+                    if (rootPrefixes.none { path.startsWith(it) }) continue
                     val added = cursor.getLong(1) * 1000L
                     results[path] = maxOf(results[path] ?: 0L, added)
                 }

@@ -12,17 +12,20 @@ import java.util.PriorityQueue
 private val recentFilesOrder = compareByDescending<FileItem> { it.dateAdded }.thenBy { it.path }
 
 internal fun scanRecentFiles(
-    root: Path,
-    limit: Int,
+    roots: List<Path>,
+    limit: Int?,
     includeHidden: Boolean,
     indexedDates: Map<String, Long>,
+    statusChangeTime: (Path) -> Long = { 0L },
     onVisit: () -> Unit
 ): List<FileItem> {
-    if (limit <= 0) return emptyList()
-    val latest = PriorityQueue(limit, recentFilesOrder.reversed())
+    if (limit != null && limit <= 0) return emptyList()
+    val latest = limit?.let { PriorityQueue(minOf(it, 64), recentFilesOrder.reversed()) }
+    val allFiles = mutableListOf<FileItem>()
 
-    try {
-        Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
+    for (root in roots.distinct()) {
+        onVisit()
+        val visitor = object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
                 onVisit()
                 return if (dir == root || isRecentPath(root, dir, includeHidden)) {
@@ -37,23 +40,30 @@ internal fun scanRecentFiles(
                 if (attrs.isRegularFile && isRecentPath(root, file, includeHidden)) {
                     val path = file.toString()
                     val modified = attrs.lastModifiedTime().toMillis()
-                    val added = indexedDates[path] ?: attrs.creationTime().toMillis().takeIf { it > 0L } ?: modified
-                    val oldest = latest.peek()
-                    if (oldest == null || latest.size < limit || added > oldest.dateAdded ||
-                        (added == oldest.dateAdded && path < oldest.path)
-                    ) {
-                        if (latest.size == limit) latest.poll()
-                        latest.add(
-                            FileItem(
-                                id = path,
-                                name = file.fileName.toString(),
-                                path = path,
-                                size = attrs.size(),
-                                lastModified = modified,
-                                dateAdded = added
-                            )
-                        )
+                    val creation = attrs.creationTime().toMillis()
+                    // Android may return mtime as creationTime. A copy can preserve mtime
+                    // while its filesystem status change time reflects the copy.
+                    val added = indexedDates[path] ?: if (creation > 0L && creation != modified) {
+                        creation
+                    } else {
+                        maxOf(modified, statusChangeTime(file))
                     }
+                    if (latest != null && latest.size == limit) {
+                        val oldest = latest.element()
+                        if (added < oldest.dateAdded || (added == oldest.dateAdded && path >= oldest.path)) {
+                            return FileVisitResult.CONTINUE
+                        }
+                        latest.poll()
+                    }
+                    val item = FileItem(
+                        id = path,
+                        name = file.fileName.toString(),
+                        path = path,
+                        size = attrs.size(),
+                        lastModified = modified,
+                        dateAdded = added
+                    )
+                    if (latest != null) latest.add(item) else allFiles.add(item)
                 }
                 return FileVisitResult.CONTINUE
             }
@@ -65,16 +75,20 @@ internal fun scanRecentFiles(
 
             override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult =
                 FileVisitResult.CONTINUE
-        })
-    } catch (_: IOException) {
-        // Keep the results from readable directories.
-    } catch (_: SecurityException) {
-        // Android can restrict access to parts of shared storage.
+        }
+        try {
+            Files.walkFileTree(root, visitor)
+        } catch (_: IOException) {
+            // A volume may be removed during the scan.
+        } catch (_: SecurityException) {
+            // Android can restrict access to parts of shared storage.
+        }
     }
-    return latest.sortedWith(recentFilesOrder)
+    onVisit()
+    return latest?.sortedWith(recentFilesOrder) ?: allFiles.apply { sortWith(recentFilesOrder) }
 }
 
-private fun isRecentPath(root: Path, path: Path, includeHidden: Boolean): Boolean {
+internal fun isRecentPath(root: Path, path: Path, includeHidden: Boolean): Boolean {
     if (path == root || !path.startsWith(root)) return false
     val relative = root.relativize(path)
     val topLevel = relative.getName(0).toString()

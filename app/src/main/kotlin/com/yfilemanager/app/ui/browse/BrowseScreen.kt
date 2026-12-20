@@ -209,6 +209,8 @@ fun BrowseScreen(
     var deepSearchEnabled by rememberSaveable { mutableStateOf(initialSearchActive) }
     var requestSearchFocus by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
+    val isRecent = browseMode == BrowseMode.Category(FileCategory.RECENT)
+    val searchSubfolders = deepSearchEnabled && !isRecent
 
     LaunchedEffect(isActive, initialSearchActive) {
         if (isActive && initialSearchActive) {
@@ -219,12 +221,12 @@ fun BrowseScreen(
         }
     }
 
-    LaunchedEffect(searchQuery, deepSearchEnabled, isSearchActive, currentPath, browseMode, isActive) {
+    LaunchedEffect(searchQuery, searchSubfolders, isSearchActive, currentPath, browseMode, isActive) {
         if (!isActive) return@LaunchedEffect
-        if (isSearchActive && deepSearchEnabled && searchQuery.trim().length >= 2) {
+        if (isSearchActive && searchSubfolders && searchQuery.trim().length >= 2) {
             delay(280)
             onRunDeepSearch(searchQuery)
-        } else if (!deepSearchEnabled || searchQuery.trim().length < 2) {
+        } else {
             onClearDeepSearch()
         }
     }
@@ -261,8 +263,7 @@ fun BrowseScreen(
         onBack = ::goBack
     )
 
-    val isRecent = browseMode == BrowseMode.Category(FileCategory.RECENT)
-    val deepResults = deepSearchResults.takeIf { deepSearchEnabled }
+    val deepResults = deepSearchResults.takeIf { searchSubfolders }
     val primaryDisplay = rememberVisibleFiles(
         items = deepResults ?: files,
         sort = sortOption,
@@ -480,7 +481,11 @@ fun BrowseScreen(
                             decorationBox = { innerTextField ->
                                 if (searchQuery.isEmpty()) {
                                     Text(
-                                        text = if (deepSearchEnabled) "Search all subfolders..." else "Filter current view...",
+                                        text = when {
+                                            isRecent -> "Filter recent files..."
+                                            searchSubfolders -> "Search all subfolders..."
+                                            else -> "Filter current view..."
+                                        },
                                         color = palette.textSecondary,
                                         fontSize = 14.sp
                                     )
@@ -515,16 +520,18 @@ fun BrowseScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
-                            selected = deepSearchEnabled,
-                            onClick = { deepSearchEnabled = !deepSearchEnabled },
-                            label = {
-                                Text(
-                                    text = if (deepSearchEnabled) "Subfolders Included" else "Include Subfolders",
-                                    fontSize = 12.sp
-                                )
-                            }
-                        )
+                        if (!isRecent) {
+                            FilterChip(
+                                selected = deepSearchEnabled,
+                                onClick = { deepSearchEnabled = !deepSearchEnabled },
+                                label = {
+                                    Text(
+                                        text = if (deepSearchEnabled) "Subfolders Included" else "Include Subfolders",
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            )
+                        }
                         if (searchQuery.isNotBlank()) {
                             Text(
                                 text = "${displayedFiles.size} matches",
